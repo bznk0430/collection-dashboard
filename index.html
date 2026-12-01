@@ -3061,27 +3061,15 @@ function genPromissoryNoteDoc(c,s){
   const bd=rocDate(c.birthday);
   const domicileTxt=c.domicile?c.domicile:eb('',200);
   const residenceTxt=c.sameResidence?'□ 同戶籍地':(c.residence?c.residence:eb('',200));
-  const guarantorRows=(c.guarantors||[]).map((g,i)=>{
-    const gbd=rocDate(g.birthday);
-    const isPerson=g.type!=='法人';
-    return `
-    <tbody style="break-inside:avoid;page-break-inside:avoid;">
-    <tr><td colspan="2" style="padding-top:10px;border-top:1px dashed #ccc;"></td></tr>
-    <tr>
-      <td style="padding:4px 8px 4px 0;vertical-align:top;white-space:nowrap;width:200px;font-weight:bold;">
-        相對人：　${g.name}<br>
-        <span style="font-size:10pt;color:#555;font-weight:normal;">（即債務人）</span>
-      </td>
-      <td style="padding:4px 8px 4px 0;vertical-align:top;line-height:1.9;">
-        身分證明文件：${g.type==='法人'?'☑ 營利事業登記':'☑ 國民身分證'}<br>
-        證號：${g.idno||eb('',80)}<br>
-        ${isPerson?`性別：${eb('',32)}<br>
-        生日：${gbd.y?`${gbd.y}年${gbd.m}月${gbd.d}日`:`${eb('',36)}年${eb('',24)}月${eb('',24)}日`}<br>`:''}
-        ${g.type==='法人'?'公司地址':'戶籍地'}：${g.domicile?g.domicile:eb('',200)}<br>
-        電話：${g.phone?g.phone:eb('',120)}
-      </td>
-    </tr>
-    </tbody>`;
+  // 當事人表：三欄（稱謂｜名稱與法定代理人｜證號、地址、電話），與實際送件的聲請狀格式一致
+  const prow=(role,nameHtml,infoLines)=>`
+    <tr><td class="pr">${role}<br>（即${role==='聲請人'?'債權人':'債務人'}）</td><td>${nameHtml}</td><td>${infoLines.filter(Boolean).join('<br>')}</td></tr>`;
+  const guarantorRows=(c.guarantors||[]).map(g=>{
+    const isCo=g.type==='法人';
+    return prow('相對人', isCo?`${g.name}<br>法定代理人：${g.comprep||eb('',80)}`:g.name, [
+      `${isCo?'統一證號':'國民身分證字號'}：${g.idno||eb('',80)}`,
+      `${isCo?'公司地址':'戶籍地'}：${g.domicile||eb('',200)}`,
+      g.phone?`電話：${g.phone}`:'' ]);
   }).join('');
 
   return `<!DOCTYPE html>
@@ -3109,7 +3097,10 @@ body{font-family:'標楷體','DFKai-SB',serif;font-size:13pt;line-height:2;color
 h1{text-align:center;font-size:18pt;font-weight:bold;letter-spacing:6px;margin:0 0 20px;}
 .meta{display:flex;gap:48px;margin-bottom:10px;}
 .party-tbl{width:100%;border-collapse:collapse;margin:8px 0 14px;}
-.party-tbl td{padding:2px 6px;vertical-align:top;}
+.party-tbl{table-layout:fixed;}
+.party-tbl td{border:1px solid #000;padding:6px 8px;vertical-align:middle;font-size:12pt;line-height:1.6;}
+.party-tbl td.pr{text-align:center;width:22%;}
+.party-tbl col.c2{width:32%;}
 .sec-title{font-weight:bold;margin:18px 0 6px;}
 .item{padding-left:2em;text-indent:-2em;margin-bottom:6px;}
 [contenteditable]{outline:none;border-bottom:1px dashed #999;cursor:text;padding:0 2px;}
@@ -3142,41 +3133,17 @@ h1{text-align:center;font-size:18pt;font-weight:bold;letter-spacing:6px;margin:0
   <div style="margin-bottom:12px;">訴訟標的金額或價額：新臺幣 <strong>${fmtMoney(c.noteAmount||c.amount)}</strong> 元</div>
 
   <table class="party-tbl">
-    <tbody style="break-inside:avoid;page-break-inside:avoid;">
-    <tr>
-      <td style="width:200px;vertical-align:top;white-space:nowrap;padding:4px 8px 4px 0;font-weight:bold;">
-        聲請人：　${s.creditorName}<br>
-        <span style="font-size:10pt;color:#555;font-weight:normal;">（即債權人）</span>
-      </td>
-      <td style="vertical-align:top;padding:4px 8px 4px 0;line-height:1.9;">
-        身分證明文件：☑ 營利事業登記<br>
-        證號：${s.creditorId||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        法定代理人：${s.legalRep||'&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        地址：${s.address||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        電話：${s.phone||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        送達代收人：${s.agent||'&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        送達處所：${s.agentAddr||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}
-      </td>
-    </tr>
-    </tbody>
-    <tbody style="break-inside:avoid;page-break-inside:avoid;">
-    <tr><td colspan="2" style="padding-top:10px;border-top:1px dashed #ccc;"></td></tr>
-    <tr>
-      <td style="width:200px;vertical-align:top;white-space:nowrap;padding:4px 8px 4px 0;font-weight:bold;">
-        相對人：　${c.name}<br>
-        <span style="font-size:10pt;color:#555;font-weight:normal;">（即債務人）</span>
-      </td>
-      <td style="vertical-align:top;padding:4px 8px 4px 0;line-height:1.9;">
-        身分證明文件：${idType}<br>
-        證號：${c.idno||eb('',80)}<br>
-        ${c.borrowerType!=='法人'?`性別：${eb('',32)}<br>
-        生日：${bd.y?`${bd.y}年${bd.m}月${bd.d}日`:`${eb('',36)}年${eb('',24)}月${eb('',24)}日`}<br>`:`法定代理人：${c.comprep||eb('',80)}<br>`}
-        ${c.borrowerType==='法人'?'公司地址':'戶籍地'}：${domicileTxt}<br>
-        ${c.borrowerType!=='法人'?`現住地：${residenceTxt}<br>`:''}
-        電話：${c.bphone||eb('',120)}
-      </td>
-    </tr>
-    </tbody>
+    <colgroup><col style="width:22%"><col class="c2"><col></colgroup>
+    ${prow('聲請人', `${s.creditorName||eb('',150)}<br>法定代理人：${s.legalRep||eb('',80)}`, [
+      `統一證號：${s.creditorId||eb('',80)}`,
+      `地址：${s.address||eb('',200)}`,
+      `電話：${s.phone||eb('',120)}`,
+      s.agent?`送達代收人：${s.agent}${s.agentAddr?'（'+s.agentAddr+'）':''}`:'' ])}
+    ${prow('相對人', c.borrowerType==='法人'?`${c.name}<br>法定代理人：${c.comprep||eb('',80)}`:c.name, [
+      `${c.borrowerType==='法人'?'統一證號':'國民身分證字號'}：${c.idno||eb('',80)}`,
+      `${c.borrowerType==='法人'?'公司地址':'戶籍地'}：${domicileTxt}`,
+      c.borrowerType!=='法人'&&!c.sameResidence&&c.residence?`現住地：${c.residence}`:'',
+      c.bphone?`電話：${c.bphone}`:'' ])}
     ${guarantorRows}
   </table>
 
@@ -3198,7 +3165,9 @@ h1{text-align:center;font-size:18pt;font-weight:bold;letter-spacing:6px;margin:0
 
   <div style="margin-top:28px;text-align:right;line-height:2.6;">
     <div>具狀人　${s.creditorName}</div>
+    <div>法定代理人　${s.legalRep||'&emsp;&emsp;&emsp;'}</div>
     <div>撰狀人　${s.creditorName}</div>
+    <div>法定代理人　${s.legalRep||'&emsp;&emsp;&emsp;'}</div>
   </div>
 
   <hr style="margin:36px 0 16px;border:none;border-top:1.5px solid #000;">
