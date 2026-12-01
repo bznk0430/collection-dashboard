@@ -196,6 +196,15 @@
   /* Firebase Auth */
   #auth-wall { position: fixed; inset: 0; z-index: 9999; background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%); display: flex; align-items: center; justify-content: center; }
   #auth-wall.hidden { display: none; }
+  .login-ext { margin-top:14px; font-size:13px; color:#4a5568; }
+  .login-ext a { color:#2b6cb0; cursor:pointer; text-decoration:underline; }
+  .ro-banner { display:none; background:#fefcbf; border:1px solid #f6e05e; color:#744210; border-radius:10px; padding:8px 14px; margin-bottom:16px; font-size:13px; }
+  body.ro .ro-banner { display:block; }
+  /* 唯讀帳號：隱藏所有新增、修改、刪除、匯入、備份、設定按鈕（產出公文、匯出 Excel 仍可用） */
+  body.ro [onclick^="openAdd"], body.ro [onclick^="openEnfModal"], body.ro [onclick^="openCertModal"], body.ro [onclick^="openCertRenew"],
+  body.ro [onclick^="openDoneModal"], body.ro [onclick^="openFeeOffset"], body.ro [onclick^="edit"], body.ro [onclick^="delete"],
+  body.ro [onclick^="openSettings"], body.ro [onclick^="manualBackup"], body.ro [onclick*="enf-import-file"], body.ro [onclick^="appendToNotes"],
+  body.ro [onclick^="syncDriveFiles"], body.ro #routine-banner, body.ro #backup-status { display:none !important; }
   .routine-banner { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#ebf8ff; border:1px solid #90cdf4; color:#2a4365; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
   .routine-banner button { background:#3182ce; color:#fff; border:none; border-radius:6px; padding:6px 14px; font-size:13px; cursor:pointer; font-weight:600; }
   .routine-banner button.rb-skip { background:transparent; color:#4a5568; border:1px solid #cbd5e0; font-weight:normal; }
@@ -259,6 +268,7 @@
     </button>
     <div class="login-err" id="login-err">⚠️ 僅限公司信箱（@bznk.com）登入，請改用公司帳號。</div>
     <div class="login-loading" id="login-loading">驗證中，請稍候…</div>
+    <div class="login-ext">合作夥伴（非 @bznk.com）請由 <a onclick="signInExternal()">外部帳號登入</a></div>
   </div>
 </div>
 
@@ -283,6 +293,7 @@
 </div>
 
 <div class="container">
+  <div class="ro-banner">👁 唯讀帳號：可以檢視案件、產出公文與匯出 Excel，不能新增、修改或刪除資料。</div>
   <div id="routine-banner" class="routine-banner" style="display:none"></div>
   <div class="stats-grid" id="stats-grid"></div>
 
@@ -591,6 +602,11 @@
         <label class="form-label">送達處所</label>
         <input class="form-control" id="set-agent-addr" placeholder="台北市○○區○○路○號">
       </div>
+    </div>
+    <div class="form-group" style="margin-top:12px;">
+      <label>外部唯讀帳號（非 @bznk.com，每行一個 Google 帳號 email）</label>
+      <textarea class="form-control" id="set-viewers" rows="3" placeholder="例：partner@gmail.com"></textarea>
+      <div style="font-size:12px;color:#718096;margin-top:4px;">名單上的帳號可以從登入畫面的「外部帳號登入」進入，只能檢視與產出公文。只開放給有保密約定的合作對象；移除後下次載入即失去權限。</div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
       <button class="btn btn-outline" onclick="closeModal('settings-modal')">取消</button>
@@ -941,6 +957,7 @@ const CERTS_KEY      = KP+'bznk_certs_v1';
   if(p==='1') localStorage.setItem('bznk_cloud_mode','1');
   if(p==='0') localStorage.setItem('bznk_cloud_mode','0'); }catch(e){} })();
 const CLOUD_MODE = DEMO_MODE ? false : (()=>{ try{ return localStorage.getItem('bznk_cloud_mode')!=='0'; }catch(e){ return true; } })();
+let READ_ONLY = false;   // 外部唯讀帳號登入時為 true
 const STORES = { cases:CASES_KEY, fees:FEES_KEY, reviews:REVIEWS_KEY, recoveries:RECOVERIES_KEY, offsets:OFFSETS_KEY, enforcements:ENFORCE_KEY, certs:CERTS_KEY };
 const _cloud = { ready:false, data:{ cases:[], fees:[], reviews:[], recoveries:[], offsets:[], enforcements:[], certs:[], settings:{} } };
 function localLoad(key, def) { try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(def)); } catch(e) { return def; } }
@@ -955,6 +972,7 @@ function storeLoad(name) {
 }
 // 共用資料庫模式：只寫入有變動的紀錄、刪除被移除的紀錄（每筆紀錄是一份文件，不同人改不同紀錄不會互相覆蓋）
 function storeSave(name, arr) {
+  if (READ_ONLY) { alert('唯讀帳號不能修改資料。'); return; }
   if (!CLOUD_MODE) { localStorage.setItem(STORES[name], JSON.stringify(arr)); return; }
   arr.forEach(x=>{ if(x && !x.id) x.id=uid(name.slice(0,2).toUpperCase()); });
   const next = JSON.parse(JSON.stringify(arr));
@@ -2919,6 +2937,7 @@ function appendToNotes(caseId, text) {
 const SETTINGS_KEY=KP+'bznk_settings_v1';
 function loadSettings(){ if(CLOUD_MODE) return JSON.parse(JSON.stringify(_cloud.data.settings||{})); try{return JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}');}catch(e){return{};} }
 function saveSettingsFn(s){
+  if (READ_ONLY) { alert('唯讀帳號不能修改設定。'); return; }
   if(!CLOUD_MODE){ localStorage.setItem(SETTINGS_KEY,JSON.stringify(s)); return; }
   _cloud.data.settings=JSON.parse(JSON.stringify(s));
   firebase.firestore().collection('meta').doc('settings').set(_cloud.data.settings)
@@ -2934,6 +2953,9 @@ function openSettings(){
   document.getElementById('set-address').value=s.address||'';
   document.getElementById('set-agent').value=s.agent||'';
   document.getElementById('set-agent-addr').value=s.agentAddr||'';
+  const va=document.getElementById('set-viewers'); va.value=''; va.disabled=!CLOUD_MODE;
+  if(CLOUD_MODE) firebase.firestore().collection('meta').doc('access').get()
+    .then(d=>{ va.value=((d.exists&&d.data().viewers)||[]).join('\n'); }).catch(()=>{});
   openModal('settings-modal');
 }
 function saveSettingsForm(){
@@ -2946,6 +2968,11 @@ function saveSettingsForm(){
     agent:document.getElementById('set-agent').value.trim(),
     agentAddr:document.getElementById('set-agent-addr').value.trim(),
   });
+  if (CLOUD_MODE) {
+    const viewers=[...new Set(document.getElementById('set-viewers').value.split(/[\s,，;；]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)&&!x.endsWith('@'+ALLOWED_DOMAIN)))];
+    firebase.firestore().collection('meta').doc('access').set({viewers, updatedBy:(auth.currentUser&&auth.currentUser.email)||'', updatedAt:new Date().toISOString()})
+      .catch(e=>alert('外部唯讀帳號名單儲存失敗：'+(e.code||e.message)));
+  }
   closeModal('settings-modal');
   alert('✅ 設定已儲存');
 }
@@ -4099,6 +4126,7 @@ async function uploadBackupToDrive() {
 
 // 資料有變更時自動備份（只在已取得 Drive 授權時執行）
 async function autoExportToDrive() {
+  if (READ_ONLY) return;
   if (DEMO_MODE) return;
   if (!window._driveToken || window._exportInProgress) { renderBackupStatus(); return; }
   let last = {};
@@ -4156,6 +4184,7 @@ async function driveGet(url){
   return r;
 }
 async function checkRoutineUpdates(){
+  if (READ_ONLY) return;
   const el=document.getElementById('routine-banner'); if(!el||DEMO_MODE) return;
   const show=html=>{ el.innerHTML=html; el.style.display='flex'; };
   if(!window._driveToken){ show('📥 每日排程整理的法院文件更新，需要 Google Drive 授權才能檢查 <button onclick="authorizeRoutineCheck()">授權並檢查</button>'); return; }
@@ -4229,6 +4258,21 @@ function signIn() {
   });
 }
 function signOut(){auth.signOut();}
+// 外部合作夥伴：不限網域、不要求 Drive 權限；能否進入由共用資料庫的 meta/access 名單決定
+function signInExternal(){
+  document.getElementById('login-err').style.display='none';
+  document.getElementById('login-loading').style.display='block';
+  const p=new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'});
+  auth.signInWithPopup(p).catch(err=>{
+    document.getElementById('login-loading').style.display='none';
+    if(err.code!=='auth/popup-closed-by-user'){ const e=document.getElementById('login-err'); e.style.display='block'; e.textContent='登入失敗：'+err.message; }
+  });
+}
+function denyLogin(email){
+  const e=document.getElementById('login-err'); e.style.display='block';
+  e.textContent=`⚠️ ${email} 沒有登入權限。同事請改用 @bznk.com 帳號；合作夥伴請聯絡管理員開通。`;
+  auth.signOut();
+}
 
 if (DEMO_MODE) {
   document.getElementById('auth-wall').classList.add('hidden');
@@ -4236,7 +4280,26 @@ if (DEMO_MODE) {
   renderDataMode(); seedDemoData(); refresh();
 } else auth.onAuthStateChanged(user=>{
   const wall=document.getElementById('auth-wall'), chip=document.getElementById('user-chip');
-  if(user&&user.email.endsWith('@'+ALLOWED_DOMAIN)){
+  if(user&&!user.email.endsWith('@'+ALLOWED_DOMAIN)){
+    // 非公司帳號：查共用資料庫的外部唯讀名單，在名單上才以唯讀身分進入
+    firebase.firestore().collection('meta').doc('access').get().then(d=>{
+      const v=(d.exists&&d.data().viewers)||[];
+      if(!v.includes(String(user.email).toLowerCase())) return denyLogin(user.email);
+      READ_ONLY=true; document.body.classList.add('ro');
+      if(!CLOUD_MODE){ alert('外部帳號只能使用共用資料庫，將切換回共用資料庫。'); location.href=location.pathname+'?cloud=1'; return; }
+      enterApp(user);
+    }).catch(()=>denyLogin(user.email));
+    return;
+  }
+  if(user) enterApp(user);
+  else {
+    wall.classList.remove('hidden'); chip.style.display='none';
+    document.getElementById('login-loading').style.display='none';
+  }
+});
+function enterApp(user){
+  const wall=document.getElementById('auth-wall'), chip=document.getElementById('user-chip');
+  {
     wall.classList.add('hidden'); chip.style.display='flex';
     document.getElementById('user-name').textContent=user.displayName||user.email;
     document.getElementById('user-photo').src=user.photoURL||'';
@@ -4247,7 +4310,7 @@ if (DEMO_MODE) {
       const ov=document.getElementById('cloud-loading'); if(ov) ov.style.display='flex';
       startCloudSync().then(async ()=>{
         if(ov) ov.style.display='none';
-        await maybeMigrateLocalToCloud();
+        if (!READ_ONLY) await maybeMigrateLocalToCloud();
         refresh();
         setTimeout(autoExportToDrive, 2000); setTimeout(checkRoutineUpdates, 2500);
       }).catch(e=>{
@@ -4259,11 +4322,8 @@ if (DEMO_MODE) {
     seedData(); refresh();
     // 登入後靜默檢查是否需要同步報表到 GD
     setTimeout(autoExportToDrive, 2000); setTimeout(checkRoutineUpdates, 2500);
-  } else {
-    wall.classList.remove('hidden'); chip.style.display='none';
-    document.getElementById('login-loading').style.display='none';
   }
-});
+}
 </script>
 </body>
 </html>
