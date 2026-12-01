@@ -196,6 +196,9 @@
   /* Firebase Auth */
   #auth-wall { position: fixed; inset: 0; z-index: 9999; background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%); display: flex; align-items: center; justify-content: center; }
   #auth-wall.hidden { display: none; }
+  .routine-banner { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#ebf8ff; border:1px solid #90cdf4; color:#2a4365; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
+  .routine-banner button { background:#3182ce; color:#fff; border:none; border-radius:6px; padding:6px 14px; font-size:13px; cursor:pointer; font-weight:600; }
+  .routine-banner button.rb-skip { background:transparent; color:#4a5568; border:1px solid #cbd5e0; font-weight:normal; }
   .login-card { background: white; border-radius: 16px; padding: 40px 44px; width: 380px; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,0.25); }
   .login-logo { font-size: 40px; margin-bottom: 12px; }
   .login-title { font-size: 20px; font-weight: 700; color: #1a202c; margin-bottom: 4px; }
@@ -280,6 +283,7 @@
 </div>
 
 <div class="container">
+  <div id="routine-banner" class="routine-banner" style="display:none"></div>
   <div class="stats-grid" id="stats-grid"></div>
 
   <div class="two-col">
@@ -2064,6 +2068,12 @@ function importEnforcementsFile(input){
   reader.onload=()=>{
     let data;
     try{ data=JSON.parse(reader.result); }catch(e){ alert('檔案格式錯誤，無法讀取（需為匯入用的 JSON 檔）'); return; }
+    importEnforcementsData(data);
+  };
+  reader.readAsText(file,'utf-8');
+}
+// 匯入核心：回傳 true＝已匯入、'nothing'＝沒有可匯入的（都已存在）、undefined＝使用者取消
+function importEnforcementsData(data){
     const incoming=Array.isArray(data)?data:(data.items||[]);
     const cases=loadCases(), existing=loadEnforcements();
     // 案件（通常是舊案）：同編號或同借款人名稱已存在就略過，新增的案件可供同檔其他資料使用
@@ -2202,7 +2212,7 @@ function importEnforcementsFile(input){
     if(dupOffs.length) lines.push(`略過 ${dupOffs.length} 筆費用沖銷（系統已有）`);
     if(noCase.size) lines.push(`略過 ${[...noCase].length} 個系統內找不到的案件：${[...noCase].join('、')}`);
     if(bad.length) lines.push(`略過 ${bad.length} 筆格式不完整的資料`);
-    if(!addCases.length&&!add.length&&!addFees.length&&!addOffs.length&&!addCerts.length&&!filledEnf.length&&!filledCerts.length&&!updEnf.length){ alert(lines.join('\n')||'檔案裡沒有可以匯入的資料'); return; }
+    if(!addCases.length&&!add.length&&!addFees.length&&!addOffs.length&&!addCerts.length&&!filledEnf.length&&!filledCerts.length&&!updEnf.length){ alert(lines.join('\n')||'檔案裡沒有可以匯入的資料'); return 'nothing'; }
     if(!confirm(lines.join('\n')+'\n\n只會新增資料、替既有資料補上空白欄位或追加期日與紀錄；不會刪除現有資料。確定匯入？')) return;
     if(addCases.length) saveCases([...loadCases(),...addCases]);
     if(add.length||filledEnf.length||updEnf.length) saveEnforcements([...existing,...add]);
@@ -2211,8 +2221,7 @@ function importEnforcementsFile(input){
     if(addCerts.length||filledCerts.length) saveCerts([...exCerts,...addCerts]);
     refresh();
     alert(`已匯入：案件 ${addCases.length} 件、執行標的 ${add.length} 筆、代墊費用 ${addFees.length} 筆、費用沖銷 ${addOffs.length} 筆、債權憑證 ${addCerts.length} 筆${filledEnf.length||filledCerts.length?`；補上欄位：執行標的 ${filledEnf.length} 筆、債權憑證 ${filledCerts.length} 張`:''}${updEnf.length?`；更新既有標的 ${updEnf.length} 筆（期日 ${updDl}、紀錄 ${updLog}、進度 ${updSt}）`:''}。`);
-  };
-  reader.readAsText(file,'utf-8');
+    return true;
 }
 // ── 債權憑證效期追蹤 ─────────────────────────────
 // 時效年數預設：本票債權 3 年（票據法第22條）；確定判決、確定支付命令、和解／調解筆錄 5 年（民法第137條第3項）。實際以法務判斷為準。
@@ -4126,7 +4135,7 @@ async function manualBackup() {
       await uploadBackupToDrive();
     }
     renderBackupStatus();
-    refresh();
+    refresh(); checkRoutineUpdates();
   } catch(e) {
     if (e.code==='auth/popup-closed-by-user') renderBackupStatus();
     else renderBackupStatus('備份失敗：'+(e.message||e.code),'err');
@@ -4134,6 +4143,69 @@ async function manualBackup() {
     window._exportInProgress = false;
     btn.disabled=false;
   }
+}
+
+// ── 排程更新提示：檢查每日排程放在 Drive「文件更新報告」的匯入檔，還沒匯入的提示一鍵匯入 ──
+// 12/1 以前的檔案已人工合併匯入（催收執行明細補匯入_2026-11（合併）），不再提示
+const ROUTINE_FILE_CUTOFF='2026-12-01T00:00:00Z';
+let _routineFolderId=null, _routinePending=[];
+async function driveGet(url){
+  const r=await fetch(url,{headers:{Authorization:'Bearer '+window._driveToken}});
+  if(r.status===401){ window._driveToken=null; throw new Error('no-token'); }
+  if(!r.ok) throw new Error('Drive 回應 '+r.status);
+  return r;
+}
+async function checkRoutineUpdates(){
+  const el=document.getElementById('routine-banner'); if(!el||DEMO_MODE) return;
+  const show=html=>{ el.innerHTML=html; el.style.display='flex'; };
+  if(!window._driveToken){ show('📥 每日排程整理的法院文件更新，需要 Google Drive 授權才能檢查 <button onclick="authorizeRoutineCheck()">授權並檢查</button>'); return; }
+  try{
+    const api='https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&includeItemsFromAllDrives=true&';
+    if(!_routineFolderId){
+      const q=encodeURIComponent(`'${AUTO_EXPORT_FOLDER}' in parents and name='文件更新報告' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+      const f=(await (await driveGet(api+`q=${q}&fields=files(id)`)).json()).files||[];
+      if(!f.length){ el.style.display='none'; return; }
+      _routineFolderId=f[0].id;
+    }
+    const q=encodeURIComponent(`'${_routineFolderId}' in parents and name contains '催收執行明細' and trashed=false and createdTime > '${ROUTINE_FILE_CUTOFF}'`);
+    const files=((await (await driveGet(api+`q=${q}&fields=files(id,name,createdTime)&orderBy=createdTime&pageSize=100`)).json()).files||[]).filter(f=>/\.json$/i.test(f.name));
+    const done=new Set(loadSettings().routineImported||[]);
+    _routinePending=files.filter(f=>!done.has(f.id));
+    if(!_routinePending.length){ el.style.display='none'; return; }
+    const labels=_routinePending.map(f=>{ const m=f.name.match(/(\d{4})-(\d{2})-(\d{2})/); return m?`${Number(m[2])}/${Number(m[3])}`:f.name.replace(/\.json$/i,''); });
+    show(`📥 有 <b>${_routinePending.length}</b> 份排程整理的法院文件更新還沒匯入（${labels.join('、')}） <button onclick="importRoutineUpdates()">檢視並匯入</button> <button class="rb-skip" onclick="skipRoutineUpdates()">略過</button>`);
+  }catch(e){
+    if(e.message==='no-token') return checkRoutineUpdates();
+    show('⚠ 無法檢查排程更新：'+e.message+' <button onclick="checkRoutineUpdates()">重試</button>');
+  }
+}
+async function authorizeRoutineCheck(){
+  try{ const r=await auth.signInWithPopup(provider); window._driveToken=r.credential?r.credential.accessToken:null; }
+  catch(e){ if(e.code!=='auth/popup-closed-by-user') alert('授權失敗：'+(e.message||e.code)); return; }
+  checkRoutineUpdates(); setTimeout(autoExportToDrive,500);
+}
+// 依建立時間合併所有待匯入檔，用同一個確認視窗匯入；匯入或確認都已存在後記錄為已處理（存在共用設定，同事不會重複看到）
+async function importRoutineUpdates(){
+  const files=_routinePending.slice(); if(!files.length) return;
+  const merged={version:2,cases:[],items:[],updates:[],fees:[],offsets:[],certs:[]};
+  try{
+    for(const f of files){
+      const d=await (await driveGet(`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`)).json();
+      Object.keys(merged).forEach(k=>{ if(Array.isArray(d[k])) merged[k].push(...d[k]); });
+    }
+  }catch(e){ if(e.message==='no-token'){ checkRoutineUpdates(); return; } alert('讀取排程匯入檔失敗：'+e.message); return; }
+  const res=importEnforcementsData(merged);
+  if(res) markRoutineHandled(files.map(f=>f.id));
+  checkRoutineUpdates();
+}
+function markRoutineHandled(ids){
+  const s=loadSettings();
+  s.routineImported=[...new Set([...(s.routineImported||[]),...ids])].slice(-500);
+  saveSettingsFn(s);
+}
+function skipRoutineUpdates(){
+  if(!confirm('略過後這幾份檔案不會再提示（仍可在 Drive「文件更新報告」找到，用「⬆ 匯入明細」手動匯入）。確定略過？')) return;
+  markRoutineHandled(_routinePending.map(f=>f.id)); checkRoutineUpdates();
 }
 
 function signIn() {
@@ -4177,7 +4249,7 @@ if (DEMO_MODE) {
         if(ov) ov.style.display='none';
         await maybeMigrateLocalToCloud();
         refresh();
-        setTimeout(autoExportToDrive, 2000);
+        setTimeout(autoExportToDrive, 2000); setTimeout(checkRoutineUpdates, 2500);
       }).catch(e=>{
         if(ov) ov.style.display='none';
         alert('無法讀取共用資料庫：'+(e.code||e.message)+'\n請確認用 @bznk.com 帳號登入；若持續失敗，網址加 ?cloud=0 可先切回本機資料。');
@@ -4186,7 +4258,7 @@ if (DEMO_MODE) {
     }
     seedData(); refresh();
     // 登入後靜默檢查是否需要同步報表到 GD
-    setTimeout(autoExportToDrive, 2000);
+    setTimeout(autoExportToDrive, 2000); setTimeout(checkRoutineUpdates, 2500);
   } else {
     wall.classList.remove('hidden'); chip.style.display='none';
     document.getElementById('login-loading').style.display='none';
