@@ -98,6 +98,21 @@
   .fee-table .amount-out { font-weight: 600; color: #c53030; }
   .fee-table .amount-in { font-weight: 600; color: #276749; }
   .fee-table .total-row td { font-weight: 700; background: #edf2f7; }
+  .fee-stage { font-size:12px; line-height:1.5; min-width:110px; }
+  .fee-stage .amt { font-weight:600; }
+  .fee-stage .muted { color:#a0aec0; }
+  .fee-files a { display:inline-block; font-size:11px; color:#2b6cb0; text-decoration:none; margin-right:6px; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
+  .fee-files a:hover { text-decoration:underline; }
+  .fee-nofile { font-size:11px; color:#c05621; }
+  .fee-sec { border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px 4px; margin-bottom:10px; }
+  .fee-sec-title { font-size:13px; font-weight:700; color:#2d3748; margin-bottom:8px; }
+  .fee-att { font-size:12px; margin:-4px 0 8px; }
+  .fee-att .chip { display:inline-flex; align-items:center; gap:4px; background:#edf2f7; border-radius:10px; padding:2px 8px; margin:0 6px 4px 0; }
+  .fee-att .chip.new { background:#ebf8ff; }
+  .fee-att .chip button { border:none; background:none; cursor:pointer; color:#a0aec0; padding:0; font-size:12px; }
+  .fee-att label.up { color:#2b6cb0; cursor:pointer; font-weight:600; }
+  .tag-fee-st { padding:1px 7px; border-radius:10px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .tag-fee-st.wait-pay { background:#fff5f5; color:#c53030; } .tag-fee-st.wait-rc { background:#fffbeb; color:#b7791f; } .tag-fee-st.done { background:#f0fff4; color:#276749; }
 
   .offset-summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
   .offset-box { padding: 14px 20px; text-align: center; }
@@ -196,6 +211,15 @@
   /* Firebase Auth */
   #auth-wall { position: fixed; inset: 0; z-index: 9999; background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%); display: flex; align-items: center; justify-content: center; }
   #auth-wall.hidden { display: none; }
+  .login-ext { margin-top:14px; font-size:13px; color:#4a5568; }
+  .login-ext a { color:#2b6cb0; cursor:pointer; text-decoration:underline; }
+  .ro-banner { display:none; background:#fefcbf; border:1px solid #f6e05e; color:#744210; border-radius:10px; padding:8px 14px; margin-bottom:16px; font-size:13px; }
+  body.ro .ro-banner { display:block; }
+  /* 唯讀帳號：隱藏所有新增、修改、刪除、匯入、備份、設定按鈕（產出公文、匯出 Excel 仍可用） */
+  body.ro [onclick^="openAdd"], body.ro [onclick^="openEnfModal"], body.ro [onclick^="openCertModal"], body.ro [onclick^="openCertRenew"],
+  body.ro [onclick^="openDoneModal"], body.ro [onclick^="openFeeOffset"], body.ro [onclick^="edit"], body.ro [onclick^="delete"],
+  body.ro [onclick^="openSettings"], body.ro [onclick^="manualBackup"], body.ro [onclick*="enf-import-file"], body.ro [onclick^="appendToNotes"],
+  body.ro [onclick^="syncDriveFiles"], body.ro #routine-banner, body.ro #backup-status { display:none !important; }
   .routine-banner { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#ebf8ff; border:1px solid #90cdf4; color:#2a4365; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:14px; }
   .routine-banner button { background:#3182ce; color:#fff; border:none; border-radius:6px; padding:6px 14px; font-size:13px; cursor:pointer; font-weight:600; }
   .routine-banner button.rb-skip { background:transparent; color:#4a5568; border:1px solid #cbd5e0; font-weight:normal; }
@@ -259,6 +283,7 @@
     </button>
     <div class="login-err" id="login-err">⚠️ 僅限公司信箱（@bznk.com）登入，請改用公司帳號。</div>
     <div class="login-loading" id="login-loading">驗證中，請稍候…</div>
+    <div class="login-ext">合作夥伴（非 @bznk.com）請由 <a onclick="signInExternal()">外部帳號登入</a></div>
   </div>
 </div>
 
@@ -283,6 +308,7 @@
 </div>
 
 <div class="container">
+  <div class="ro-banner">👁 唯讀帳號：可以檢視案件、產出公文與匯出 Excel，不能新增、修改或刪除資料。</div>
   <div id="routine-banner" class="routine-banner" style="display:none"></div>
   <div class="stats-grid" id="stats-grid"></div>
 
@@ -360,6 +386,12 @@
             <option>查址費</option><option>徵信費</option><option>執行費</option>
             <option>委外催收費</option><option>其他費用</option>
           </optgroup>
+          <optgroup label="── 記帳進度 ──">
+            <option value="__wait_pay__">待付款（已收通知）</option>
+            <option value="__wait_rc__">已付款、待收據</option>
+            <option value="__no_file__">缺附件</option>
+            <option value="__complete__">三項齊全</option>
+          </optgroup>
           <optgroup label="── 沖銷狀態 ──">
             <option value="__no_offset__">未沖銷</option>
             <option value="__partial__">部分沖銷</option>
@@ -367,11 +399,12 @@
           </optgroup>
         </select>
         <div style="display:flex;gap:8px;margin-left:auto;">
+          <button class="btn btn-outline btn-sm" onclick="exportFeeLedger()">⬇ 匯出記帳明細</button>
           <button class="btn btn-primary btn-sm" onclick="openAddFee()">＋ 新增代墊費用</button>
         </div>
       </div>
       <table class="fee-table">
-        <thead><tr><th>日期</th><th>案件</th><th>借款人</th><th>類型</th><th>說明</th><th>代墊金額</th><th>已沖銷</th><th>餘額</th><th>狀態</th><th>付款方式</th><th>操作</th></tr></thead>
+        <thead><tr><th>案件／借款人</th><th>類型／說明</th><th>① 繳費通知</th><th>② 實際支付</th><th>③ 正式收據</th><th>記帳進度</th><th>已沖銷</th><th>餘額</th><th>沖銷</th><th>操作</th></tr></thead>
         <tbody id="fee-tbody"></tbody>
         <tfoot id="fee-tfoot"></tfoot>
       </table>
@@ -592,6 +625,11 @@
         <input class="form-control" id="set-agent-addr" placeholder="台北市○○區○○路○號">
       </div>
     </div>
+    <div class="form-group" style="margin-top:12px;">
+      <label>外部唯讀帳號（非 @bznk.com，每行一個 Google 帳號 email）</label>
+      <textarea class="form-control" id="set-viewers" rows="3" placeholder="例：partner@gmail.com"></textarea>
+      <div style="font-size:12px;color:#718096;margin-top:4px;">名單上的帳號可以從登入畫面的「外部帳號登入」進入，只能檢視與產出公文。只開放給有保密約定的合作對象；移除後下次載入即失去權限。</div>
+    </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
       <button class="btn btn-outline" onclick="closeModal('settings-modal')">取消</button>
       <button class="btn btn-primary" onclick="saveSettingsForm()">儲存設定</button>
@@ -758,13 +796,10 @@
 
 <!-- 代墊費用 Modal -->
 <div class="modal-overlay" id="fee-modal">
-  <div class="modal" style="width:500px;">
+  <div class="modal" style="width:620px;">
     <div class="modal-title"><span>新增代墊費用</span><button class="modal-close" onclick="closeModal('fee-modal')">✕</button></div>
     <div class="form-row">
       <div class="form-group"><label class="form-label">關聯案件</label><select class="form-control" id="ff-case"></select></div>
-      <div class="form-group"><label class="form-label">費用日期</label><input class="form-control" type="date" id="ff-date" /></div>
-    </div>
-    <div class="form-row">
       <div class="form-group"><label class="form-label">費用類型</label>
         <select class="form-control" id="ff-type">
           <option>律師費</option><option>訴訟費</option><option>存證信函費</option>
@@ -772,18 +807,46 @@
           <option>委外催收費</option><option>其他費用</option>
         </select>
       </div>
-      <div class="form-group"><label class="form-label">金額（元）</label><input class="form-control" type="number" id="ff-amount" placeholder="0" /></div>
     </div>
-    <div class="form-group"><label class="form-label">費用說明</label><input class="form-control" id="ff-desc" /></div>
-    <div class="form-row">
-      <div class="form-group"><label class="form-label">付款方式</label>
-        <select class="form-control" id="ff-pay"><option>公司代墊</option><option>匯款</option><option>現金</option><option>信用卡</option></select>
+    <div class="form-group"><label class="form-label">費用說明</label><input class="form-control" id="ff-desc" placeholder="例：本票裁定聲請費、強制執行費" /></div>
+
+    <div class="fee-sec">
+      <div class="fee-sec-title">① 繳費通知</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">通知日期</label><input class="form-control" type="date" id="ff-ndate" /></div>
+        <div class="form-group"><label class="form-label">通知金額（元）</label><input class="form-control" type="number" id="ff-namount" placeholder="0" /></div>
       </div>
-      <div class="form-group"><label class="form-label">憑證/發票號碼</label><input class="form-control" id="ff-receipt" placeholder="選填" /></div>
+      <div class="fee-att" id="ff-att-notice"></div>
     </div>
-    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+
+    <div class="fee-sec">
+      <div class="fee-sec-title">② 實際支付 <span style="font-weight:400;color:#a0aec0;font-size:12px;">（還沒付可以先空著）</span></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">支付日期</label><input class="form-control" type="date" id="ff-date" /></div>
+        <div class="form-group"><label class="form-label">支付金額（元，不含匯費）</label><input class="form-control" type="number" id="ff-amount" placeholder="0" /></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">匯費（元，沒有填 0）</label><input class="form-control" type="number" id="ff-remit" placeholder="0" /></div>
+        <div class="form-group"><label class="form-label">由誰支付</label><input class="form-control" id="ff-payer" list="ff-payer-list" placeholder="例：公司帳戶匯款、員工代墊（姓名）" />
+          <datalist id="ff-payer-list"><option>公司帳戶匯款</option><option>公司現金</option><option>員工代墊</option><option>律師代墊</option><option>信用卡</option></datalist>
+        </div>
+      </div>
+      <div class="fee-att" id="ff-att-paid"></div>
+    </div>
+
+    <div class="fee-sec">
+      <div class="fee-sec-title">③ 正式收據</div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">收據日期</label><input class="form-control" type="date" id="ff-rdate" /></div>
+        <div class="form-group"><label class="form-label">收據／發票號碼</label><input class="form-control" id="ff-receipt" placeholder="選填" /></div>
+      </div>
+      <div class="fee-att" id="ff-att-receipt"></div>
+    </div>
+    <div style="font-size:11px;color:#a0aec0;">附件存到公司雲端硬碟「催收費用憑證」資料夾，可上傳 PDF 或照片，每項可放多個檔案。</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:8px;">
+      <span id="ff-status" style="font-size:12px;color:#718096;margin-right:auto;"></span>
       <button class="btn btn-outline" onclick="closeModal('fee-modal')">取消</button>
-      <button class="btn btn-primary" onclick="saveFee()">儲存費用</button>
+      <button class="btn btn-primary" id="ff-save" onclick="saveFee()">儲存費用</button>
     </div>
   </div>
 </div>
@@ -941,6 +1004,7 @@ const CERTS_KEY      = KP+'bznk_certs_v1';
   if(p==='1') localStorage.setItem('bznk_cloud_mode','1');
   if(p==='0') localStorage.setItem('bznk_cloud_mode','0'); }catch(e){} })();
 const CLOUD_MODE = DEMO_MODE ? false : (()=>{ try{ return localStorage.getItem('bznk_cloud_mode')!=='0'; }catch(e){ return true; } })();
+let READ_ONLY = false;   // 外部唯讀帳號登入時為 true
 const STORES = { cases:CASES_KEY, fees:FEES_KEY, reviews:REVIEWS_KEY, recoveries:RECOVERIES_KEY, offsets:OFFSETS_KEY, enforcements:ENFORCE_KEY, certs:CERTS_KEY };
 const _cloud = { ready:false, data:{ cases:[], fees:[], reviews:[], recoveries:[], offsets:[], enforcements:[], certs:[], settings:{} } };
 function localLoad(key, def) { try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(def)); } catch(e) { return def; } }
@@ -955,6 +1019,7 @@ function storeLoad(name) {
 }
 // 共用資料庫模式：只寫入有變動的紀錄、刪除被移除的紀錄（每筆紀錄是一份文件，不同人改不同紀錄不會互相覆蓋）
 function storeSave(name, arr) {
+  if (READ_ONLY) { alert('唯讀帳號不能修改資料。'); return; }
   if (!CLOUD_MODE) { localStorage.setItem(STORES[name], JSON.stringify(arr)); return; }
   arr.forEach(x=>{ if(x && !x.id) x.id=uid(name.slice(0,2).toUpperCase()); });
   const next = JSON.parse(JSON.stringify(arr));
@@ -1342,7 +1407,7 @@ function renderFeeTable() {
 
   if (caseFilter) fees = fees.filter(f=>f.caseId===caseFilter);
   if (typeFilter==='__payment__') fees = fees.filter(f=>f.isPayment);
-  else if (typeFilter) fees = fees.filter(f=>f.type===typeFilter);
+  else if (typeFilter && !typeFilter.startsWith('__')) fees = fees.filter(f=>f.type===typeFilter);
   fees.sort((a,b)=>b.date.localeCompare(a.date));
 
   // 摘要：使用新式逐筆沖銷計算
@@ -1357,9 +1422,14 @@ function renderFeeTable() {
   if (typeFilter==='__no_offset__')  displayFees = displayFees.filter(f=>{ const {offsetted}=feeOffsetSummary(f.id); return offsetted===0; });
   else if (typeFilter==='__partial__') displayFees = displayFees.filter(f=>{ const {offsetted}=feeOffsetSummary(f.id); return offsetted>0&&offsetted<Number(f.amount||0); });
   else if (typeFilter==='__full__')    displayFees = displayFees.filter(f=>{ const {offsetted}=feeOffsetSummary(f.id); return offsetted>=Number(f.amount||0); });
+  else if (typeFilter==='__wait_pay__') displayFees = displayFees.filter(f=>feeView(f).status==='wait-pay');
+  else if (typeFilter==='__wait_rc__')  displayFees = displayFees.filter(f=>feeView(f).status==='wait-rc');
+  else if (typeFilter==='__no_file__')  displayFees = displayFees.filter(f=>feeView(f).missingFiles.length>0);
+  else if (typeFilter==='__complete__') displayFees = displayFees.filter(f=>{ const v=feeView(f); return v.status==='done'&&!v.missingFiles.length; });
   else if (typeFilter)                 displayFees = displayFees.filter(f=>f.type===typeFilter);
 
   const tbody = document.getElementById('fee-tbody');
+  window._feeDisplayed = displayFees;
   if (displayFees.length===0) { tbody.innerHTML=''; document.getElementById('fee-tfoot').innerHTML=''; document.getElementById('fee-empty').style.display='block'; return; }
   document.getElementById('fee-empty').style.display='none';
 
@@ -1376,17 +1446,26 @@ function renderFeeTable() {
         ? `<span class="tag-offset-partial">部分 ${fmtM(offsetted)}</span>`
         : `<span class="tag-offset-none">未沖銷</span>`;
     const rowStyle = isFullyOffset ? 'background:#f0fff4;' : isPartial ? 'background:#fffbeb;' : '';
+    const v = feeView(f);
+    const stage = (date, amtHtml, extra, files, emptyText) => (date||amtHtml)
+      ? `<div class="fee-stage">${date||'<span class="muted">日期未填</span>'}${amtHtml?`<br>${amtHtml}`:''}${extra||''}${feeFilesHtml(files)}${!files.length?'<div class="fee-nofile">⚠ 未附檔</div>':''}</div>`
+      : `<div class="fee-stage muted">${emptyText}</div>`;
+    const noticeCell = stage(v.noticeDate, v.noticeAmount?`<span class="amt">${fmtM(v.noticeAmount)}</span>`:'', '', v.files.notice, '—');
+    const paidCell = v.paid ? stage(v.paidDate, `<span class="amt" style="color:#c53030;">${fmtM(v.paidAmount)}</span>`,
+        `<br><span style="color:#718096;">${v.remitFee>0?`匯費 ${fmtM(v.remitFee)}`:'無匯費'}${v.payer?`・${escHtmlF(v.payer)}`:''}</span>`, v.files.paid, '')
+      : `<div class="fee-stage muted">尚未支付</div>`;
+    const rcCell = v.receiptDate ? stage(v.receiptDate, v.receiptNo?`<span style="color:#4a5568;">${escHtmlF(v.receiptNo)}</span>`:'', '', v.files.receipt, '')
+      : `<div class="fee-stage muted">${v.paid?'等收據':'—'}</div>`;
     return `<tr style="border-bottom:1px solid #f0f4f8;${rowStyle}">
-      <td style="padding:9px 12px;font-size:12px;">${f.date}</td>
-      <td style="padding:9px 12px;font-size:12px;font-family:monospace;">${f.caseId}</td>
-      <td style="padding:9px 12px;font-weight:500;">${c?c.name:'—'}</td>
-      <td style="padding:9px 12px;"><span class="tag-fee">📤 ${f.type}</span></td>
-      <td style="padding:9px 12px;color:#4a5568;font-size:12px;">${f.desc}</td>
-      <td style="padding:9px 12px;" class="amount-out">${fmtM(orig)}</td>
+      <td style="padding:9px 12px;"><div style="font-size:12px;font-family:monospace;">${f.caseId}</div><div style="font-weight:500;">${c?c.name:'—'}</div></td>
+      <td style="padding:9px 12px;"><span class="tag-fee">📤 ${f.type}</span><div style="color:#4a5568;font-size:12px;margin-top:3px;">${escHtmlF(f.desc||'')}</div></td>
+      <td style="padding:9px 12px;">${noticeCell}</td>
+      <td style="padding:9px 12px;">${paidCell}</td>
+      <td style="padding:9px 12px;">${rcCell}</td>
+      <td style="padding:9px 12px;"><span class="tag-fee-st ${v.status}">${v.statusText}</span>${v.missingFiles.length?`<div class="fee-nofile" style="margin-top:3px;">缺 ${v.missingFiles.join('、')}</div>`:''}</td>
       <td style="padding:9px 12px;font-size:12px;color:#276749;font-weight:${offsetted>0?'600':'400'};">${offsetted>0?fmtM(offsetted):'—'}</td>
       <td style="padding:9px 12px;font-weight:600;color:${remaining>0?'#dd6b20':'#276749'};">${remaining>0?fmtM(remaining):'$0'}</td>
       <td style="padding:9px 12px;">${statusTag}</td>
-      <td style="padding:9px 12px;font-size:12px;color:#718096;">${f.pay}</td>
       <td style="padding:9px 12px;white-space:nowrap;">
         ${!isFullyOffset?`<button class="btn btn-success btn-sm" onclick="openFeeOffset('${f.id}')">沖銷</button> `:''}
         <button class="btn btn-outline btn-sm" onclick="editFeeRecord('${f.id}')">編輯</button>
@@ -1397,7 +1476,9 @@ function renderFeeTable() {
 
   const tAdv = displayFees.reduce((s,f)=>s+Number(f.amount||0),0);
   const tOff = displayFees.reduce((s,f)=>s+feeOffsetSummary(f.id).offsetted,0);
-  document.getElementById('fee-tfoot').innerHTML=`<tr class="total-row"><td colspan="5" style="padding:10px 12px;text-align:right;font-size:12px;">合計（篩選結果）</td><td style="padding:10px 12px;" class="amount-out">${fmtM(tAdv)}</td><td style="padding:10px 12px;color:#276749;font-weight:700;">${fmtM(tOff)}</td><td style="padding:10px 12px;color:#dd6b20;font-weight:700;">${fmtM(tAdv-tOff)}</td><td colspan="3" style="padding:10px 12px;"></td></tr>`;
+  const _vs = displayFees.map(feeView);
+  const tPaid = _vs.reduce((s,v)=>s+(v.paid?v.paidAmount:0),0), tRemit=_vs.reduce((s,v)=>s+(v.paid?v.remitFee:0),0), tUnpaid=_vs.reduce((s,v)=>s+(v.paid?0:v.noticeAmount),0);
+  document.getElementById('fee-tfoot').innerHTML=`<tr class="total-row"><td colspan="3" style="padding:10px 12px;text-align:right;font-size:12px;">合計（篩選結果）</td><td style="padding:10px 12px;font-size:12px;" class="amount-out">${fmtM(tPaid)}${tRemit?`<div style="font-weight:400;color:#718096;">匯費 ${fmtM(tRemit)}</div>`:''}</td><td colspan="2" style="padding:10px 12px;font-size:12px;color:#718096;font-weight:400;">${tUnpaid?`待付款 ${fmtM(tUnpaid)}`:''}</td><td style="padding:10px 12px;color:#276749;font-weight:700;">${fmtM(tOff)}</td><td style="padding:10px 12px;color:#dd6b20;font-weight:700;">${fmtM(tAdv-tOff)}</td><td colspan="2" style="padding:10px 12px;"></td></tr>`;
 }
 
 // ── 年度調閱 Tab ──────────────────────────────────
@@ -1734,7 +1815,8 @@ function viewDetail(id) {
 
   const feeRows=fees.length?fees.map(f=>f.isPayment
     ?`<tr class="row-payment"><td>${f.date}</td><td><span class="tag-payment">📥 收款沖銷</span></td><td style="color:#276749;">${f.desc}</td><td>—</td><td class="amount-in">+ ${fmtM(f.amount)}</td><td style="font-size:12px;color:#a0aec0;">${f.receipt||'—'}</td></tr>`
-    :`<tr><td>${f.date}</td><td><span class="tag-fee">📤 ${f.type}</span></td><td>${f.desc}</td><td class="amount-out">- ${fmtM(f.amount)}</td><td>—</td><td style="font-size:12px;color:#a0aec0;">${f.receipt||'—'}</td></tr>`
+    :(()=>{ const v=feeView(f); const all=[...v.files.notice,...v.files.paid,...v.files.receipt];
+      return `<tr><td>${f.date}</td><td><span class="tag-fee">📤 ${f.type}</span></td><td>${escHtmlF(f.desc||'')}<div style="font-size:11px;color:#a0aec0;">${v.noticeDate?`通知 ${v.noticeDate} ${fmtM(v.noticeAmount)}`:''}${v.paid&&v.remitFee?`　匯費 ${fmtM(v.remitFee)}`:''}${v.payer?`　${escHtmlF(v.payer)}`:''}</div></td><td class="amount-out">${v.paid?`- ${fmtM(v.paidAmount)}`:`<span style="color:#a0aec0;font-weight:400;">待付款 ${fmtM(v.noticeAmount)}</span>`}</td><td>—</td><td style="font-size:12px;"><span class="tag-fee-st ${v.status}">${v.statusText}</span>${v.receiptNo?` <span style="color:#a0aec0;">${escHtmlF(v.receiptNo)}</span>`:''}${feeFilesHtml(all)}</td></tr>`; })()
   ).join(''):'<tr><td colspan="6" style="text-align:center;color:#a0aec0;padding:16px;">尚無記錄</td></tr>';
 
   const certHtml=isCert?`
@@ -2375,23 +2457,185 @@ function refreshCaseSel(selId) {
 }
 let editingFeeId = null;
 
+// ── 代墊費用三段：繳費通知 → 實際支付 → 正式收據，每段可附檔（存公司 Drive）──
+const FEE_STAGES=[['notice','繳費通知'],['paid','實際支付'],['receipt','正式收據']];
+// 舊資料只有 date/amount/pay/receipt：視為已付款
+function feeView(f){
+  const legacy = f.noticeDate===undefined && f.paidDate===undefined && f.receiptDate===undefined;
+  const paidDate = legacy ? (f.date||'') : (f.paidDate||'');
+  const paidAmount = legacy ? Number(f.amount||0) : Number(f.paidAmount||0);
+  const v={
+    noticeDate:f.noticeDate||'', noticeAmount:Number(f.noticeAmount||0),
+    paidDate, paidAmount, paid: !!paidDate || paidAmount>0,
+    remitFee:Number(f.remitFee||0), payer:f.payer||(legacy?(f.pay||''):''),
+    receiptDate:f.receiptDate||'', receiptNo:f.receipt||'',
+    files:{notice:f.noticeFiles||[], paid:f.paidFiles||[], receipt:f.receiptFiles||[]},
+  };
+  v.status = !v.paid ? 'wait-pay' : !v.receiptDate ? 'wait-rc' : 'done';
+  v.statusText = {'wait-pay':'待付款','wait-rc':'待收據','done':'已完成'}[v.status];
+  v.missingFiles = [];
+  if((v.noticeDate||v.noticeAmount) && !v.files.notice.length) v.missingFiles.push('繳費通知');
+  if(v.paid && !v.files.paid.length) v.missingFiles.push('支付憑證');
+  if(v.receiptDate && !v.files.receipt.length) v.missingFiles.push('收據');
+  return v;
+}
+function feeFilesHtml(files){
+  return files.length ? `<div class="fee-files">${files.map(x=>`<a href="${escAttr(x.url)}" target="_blank" rel="noopener" title="${escAttr(x.name)}">📎 ${escHtmlF(x.name)}</a>`).join('')}</div>` : '';
+}
+function escHtmlF(v){ return String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function escAttr(v){ return escHtmlF(v).replace(/'/g,'&#39;'); }
+
+let _feeAtt = null;   // 編輯中的附件：{notice:{keep:[...], add:[File]}, ...}
+function renderFeeAtt(){
+  FEE_STAGES.forEach(([k,label])=>{
+    const box=document.getElementById('ff-att-'+k), st=_feeAtt[k];
+    box.innerHTML = st.keep.map((x,i)=>`<span class="chip"><a href="${escAttr(x.url)}" target="_blank" rel="noopener">📎 ${escHtmlF(x.name)}</a><button title="移除（雲端檔案保留）" onclick="feeAttRemove('${k}','keep',${i})">✕</button></span>`).join('')
+      + st.add.map((f,i)=>`<span class="chip new">⬆ ${escHtmlF(f.name)}<button title="取消" onclick="feeAttRemove('${k}','add',${i})">✕</button></span>`).join('')
+      + `<label class="up">＋ 上傳${label}檔案<input type="file" multiple accept="image/*,application/pdf" style="display:none" onchange="feeAttAdd('${k}',this)"></label>`;
+  });
+}
+function feeAttAdd(k,input){ _feeAtt[k].add.push(...Array.from(input.files||[])); input.value=''; renderFeeAtt(); }
+function feeAttRemove(k,which,i){ _feeAtt[k][which].splice(i,1); renderFeeAtt(); }
+
 function openAddFee() {
   editingFeeId = null;
   refreshCaseSel('ff-case');
-  document.getElementById('ff-date').value=today();
-  ['ff-amount','ff-desc','ff-receipt'].forEach(id=>document.getElementById(id).value='');
+  ['ff-amount','ff-desc','ff-receipt','ff-namount','ff-remit','ff-payer','ff-date','ff-rdate'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('ff-ndate').value=today();
   document.querySelector('#fee-modal .modal-title span').textContent='新增代墊費用';
   document.getElementById('ff-case').disabled = false;
+  document.getElementById('ff-status').textContent='';
+  _feeAtt={notice:{keep:[],add:[]},paid:{keep:[],add:[]},receipt:{keep:[],add:[]}};
+  renderFeeAtt();
   openModal('fee-modal');
 }
-function saveFee() {
-  const caseId=document.getElementById('ff-case').value, amount=Number(document.getElementById('ff-amount').value)||0;
-  if(!caseId){alert('請選擇關聯案件');return;} if(!amount){alert('請輸入費用金額');return;}
-  let fees=loadFees();
-  const rec={caseId,date:document.getElementById('ff-date').value,type:document.getElementById('ff-type').value,desc:document.getElementById('ff-desc').value.trim(),amount,pay:document.getElementById('ff-pay').value,receipt:document.getElementById('ff-receipt').value.trim(),isPayment:false};
-  if(editingFeeId){rec.id=editingFeeId; fees=fees.map(f=>f.id===editingFeeId?rec:f);}
-  else{rec.id='F'+Date.now(); fees.push(rec);}
-  editingFeeId=null; saveFees(fees); closeModal('fee-modal'); refresh();
+function openFeeEdit(f){
+  editingFeeId = f.id;
+  refreshCaseSel('ff-case');
+  const sel=document.getElementById('ff-case');
+  if(![...sel.options].some(o=>o.value===f.caseId)){ const c=loadCases().find(c=>c.id===f.caseId); sel.insertAdjacentHTML('beforeend',`<option value="${f.caseId}">${f.caseId} ${c?c.name:''}</option>`); }
+  sel.value=f.caseId; sel.disabled=true;
+  document.querySelector('#fee-modal .modal-title span').textContent='編輯代墊費用';
+  const v=feeView(f);
+  const set=(id,val)=>document.getElementById(id).value=val;
+  set('ff-type',f.type); set('ff-desc',f.desc||'');
+  set('ff-ndate',v.noticeDate); set('ff-namount',v.noticeAmount||'');
+  set('ff-date',v.paidDate); set('ff-amount',v.paidAmount||''); set('ff-remit',v.paid?String(v.remitFee):''); set('ff-payer',v.payer);
+  set('ff-rdate',v.receiptDate); set('ff-receipt',v.receiptNo);
+  document.getElementById('ff-status').textContent='';
+  _feeAtt={}; FEE_STAGES.forEach(([k])=>_feeAtt[k]={keep:[...v.files[k]],add:[]});
+  renderFeeAtt();
+  openModal('fee-modal');
+}
+
+// 附件資料夾：第一次上傳時在備份資料夾底下建立「催收費用憑證」，id 存在共用設定，大家共用同一個
+async function feeDocFolderId(){
+  const s=loadSettings();
+  if(s.feeDocFolder) return s.feeDocFolder;
+  const auth_={Authorization:'Bearer '+window._driveToken,'Content-Type':'application/json'};
+  const r=await fetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id',{method:'POST',headers:auth_,
+    body:JSON.stringify({name:'催收費用憑證',mimeType:'application/vnd.google-apps.folder',parents:[AUTO_EXPORT_FOLDER]})});
+  if(r.status===401){ window._driveToken=null; throw new Error('no-token'); }
+  if(!r.ok) throw new Error('建立資料夾失敗 '+r.status);
+  const id=(await r.json()).id;
+  const cur=loadSettings(); cur.feeDocFolder=id; saveSettingsFn(cur);
+  return id;
+}
+async function uploadFeeFile(file, name){
+  const folder=await feeDocFolderId();
+  const boundary='-------bznk_fee_'+Date.now();
+  const meta=JSON.stringify({name, parents:[folder]});
+  const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${file.type||'application/octet-stream'}\r\n\r\n`, file, `\r\n--${boundary}--`]);
+  const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink',
+    {method:'POST',headers:{Authorization:'Bearer '+window._driveToken,'Content-Type':`multipart/related; boundary=${boundary}`},body});
+  if(r.status===401){ window._driveToken=null; throw new Error('no-token'); }
+  if(!r.ok) throw new Error('上傳失敗 '+r.status);
+  const j=await r.json();
+  return {id:j.id, name:file.name, url:j.webViewLink||`https://drive.google.com/file/d/${j.id}/view`};
+}
+async function ensureDriveToken(){
+  if(window._driveToken) return;
+  const result=await auth.signInWithPopup(provider);
+  window._driveToken=result.credential?result.credential.accessToken:null;
+  if(!window._driveToken) throw new Error('沒有取得 Google 雲端硬碟授權');
+}
+
+async function saveFee() {
+  if(READ_ONLY) return;
+  const g=id=>document.getElementById(id).value;
+  const caseId=g('ff-case');
+  const noticeDate=g('ff-ndate'), noticeAmount=Number(g('ff-namount'))||0;
+  const paidDate=g('ff-date'), paidAmount=Number(g('ff-amount'))||0;
+  const receiptDate=g('ff-rdate');
+  if(!caseId){alert('請選擇關聯案件');return;}
+  if(!noticeAmount && !paidAmount){alert('請輸入通知金額或支付金額');return;}
+  if(paidAmount && !paidDate){alert('有支付金額，請填支付日期');return;}
+  if(paidDate && !paidAmount){alert('有支付日期，請填支付金額');return;}
+  if(receiptDate && !paidDate && !confirm('還沒填實際支付，就先記收據？')) return;
+  const type=g('ff-type');
+  const pending=FEE_STAGES.reduce((n,[k])=>n+_feeAtt[k].add.length,0);
+  const btn=document.getElementById('ff-save'), st=document.getElementById('ff-status');
+  btn.disabled=true;
+  try{
+    const files={};
+    if(pending){
+      if(DEMO_MODE){ alert('示範模式不會上傳檔案到雲端硬碟。'); FEE_STAGES.forEach(([k])=>_feeAtt[k].add=[]); }
+      else{
+        st.textContent='等待 Google 授權…'; await ensureDriveToken();
+      }
+    }
+    let done=0;
+    for(const [k,label] of FEE_STAGES){
+      files[k]=[..._feeAtt[k].keep];
+      for(const file of _feeAtt[k].add){
+        st.textContent=`上傳附件 ${++done}/${pending}：${file.name}`;
+        const d=(k==='notice'?noticeDate:k==='paid'?paidDate:receiptDate)||today();
+        const name=`${caseId}_${type}_${label}_${d}_${file.name}`;
+        let up;
+        try{ up=await uploadFeeFile(file,name); }
+        catch(e){ if(e.message!=='no-token') throw e; await ensureDriveToken(); up=await uploadFeeFile(file,name); }
+        files[k].push(up);
+      }
+      _feeAtt[k].keep=files[k]; _feeAtt[k].add=[];   // 已上傳的不會因為後面失敗而重傳
+    }
+    let fees=loadFees();
+    const old=editingFeeId?fees.find(f=>f.id===editingFeeId):null;
+    const rec={...(old||{}), caseId, type, desc:g('ff-desc').trim(),
+      noticeDate, noticeAmount, noticeFiles:files.notice,
+      paidDate, paidAmount, remitFee:paidDate?(Number(g('ff-remit'))||0):0, payer:g('ff-payer').trim(), paidFiles:files.paid,
+      receiptDate, receipt:g('ff-receipt').trim(), receiptFiles:files.receipt,
+      isPayment:false};
+    // 相容舊欄位：date/amount 給排序、沖銷、報表用（已付款看支付，未付款看通知）
+    rec.date = paidDate||noticeDate||receiptDate||today();
+    rec.amount = paidAmount||noticeAmount;
+    rec.pay = rec.payer;
+    if(old){ fees=fees.map(f=>f.id===old.id?rec:f); }
+    else{ rec.id='F'+Date.now(); fees.push(rec); }
+    editingFeeId=null; saveFees(fees); closeModal('fee-modal'); refresh();
+  }catch(e){
+    if(e.code==='auth/popup-closed-by-user') st.textContent='已取消授權，資料還沒存。';
+    else { st.textContent=''; alert('儲存失敗：'+(e.message||e.code)+'\n已上傳成功的附件會保留，再按一次儲存即可。'); renderFeeAtt(); }
+  }finally{ btn.disabled=false; }
+}
+
+// 匯出記帳明細（目前篩選結果），附件附雲端連結
+function exportFeeLedger(){
+  const cases=loadCases();
+  const rows=(window._feeDisplayed||[]).map(f=>{
+    const v=feeView(f), c=cases.find(c=>c.id===f.caseId), {offsetted}=feeOffsetSummary(f.id);
+    const links=k=>v.files[k].map(x=>x.url).join(' ');
+    return [f.caseId,c?c.name:'',f.type,f.desc||'',v.noticeDate,v.noticeAmount||'',links('notice'),
+      v.paidDate,v.paid?v.paidAmount:'',v.paid?v.remitFee:'',v.paid?(v.paidAmount+v.remitFee):'',v.payer,links('paid'),
+      v.receiptDate,v.receiptNo,links('receipt'),v.statusText,v.missingFiles.join('、'),offsetted||'',Math.max(0,Number(f.amount||0)-offsetted)];
+  });
+  if(!rows.length){ alert('目前篩選沒有費用可以匯出'); return; }
+  const head=['案件編號','借款人','費用類型','說明','繳費通知日','通知金額','通知附件','實際支付日','支付金額','匯費','支付合計(含匯費)','由誰支付','支付附件','收據日期','收據號碼','收據附件','記帳進度','缺少附件','已沖銷','未沖銷餘額'];
+  const esc=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const csv='﻿'+[head,...rows].map(r=>r.map(esc).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download=`催收代墊費用記帳明細_${today()}.csv`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 
 let editingPaymentId = null;
@@ -2448,19 +2692,7 @@ function editFeeRecord(id) {
     updatePaymentBalance();
     openModal('payment-modal');
   } else {
-    // 開啟代墊費用 modal
-    editingFeeId = id;
-    refreshCaseSel('ff-case');
-    document.querySelector('#fee-modal .modal-title span').textContent='編輯代墊費用';
-    document.getElementById('ff-case').value=f.caseId;
-    document.getElementById('ff-case').disabled=true;
-    document.getElementById('ff-date').value=f.date;
-    document.getElementById('ff-type').value=f.type;
-    document.getElementById('ff-amount').value=f.amount;
-    document.getElementById('ff-desc').value=f.desc||'';
-    document.getElementById('ff-pay').value=f.pay;
-    document.getElementById('ff-receipt').value=f.receipt||'';
-    openModal('fee-modal');
+    openFeeEdit(f);
   }
 }
 
@@ -2919,6 +3151,7 @@ function appendToNotes(caseId, text) {
 const SETTINGS_KEY=KP+'bznk_settings_v1';
 function loadSettings(){ if(CLOUD_MODE) return JSON.parse(JSON.stringify(_cloud.data.settings||{})); try{return JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}');}catch(e){return{};} }
 function saveSettingsFn(s){
+  if (READ_ONLY) { alert('唯讀帳號不能修改設定。'); return; }
   if(!CLOUD_MODE){ localStorage.setItem(SETTINGS_KEY,JSON.stringify(s)); return; }
   _cloud.data.settings=JSON.parse(JSON.stringify(s));
   firebase.firestore().collection('meta').doc('settings').set(_cloud.data.settings)
@@ -2934,6 +3167,9 @@ function openSettings(){
   document.getElementById('set-address').value=s.address||'';
   document.getElementById('set-agent').value=s.agent||'';
   document.getElementById('set-agent-addr').value=s.agentAddr||'';
+  const va=document.getElementById('set-viewers'); va.value=''; va.disabled=!CLOUD_MODE;
+  if(CLOUD_MODE) firebase.firestore().collection('meta').doc('access').get()
+    .then(d=>{ va.value=((d.exists&&d.data().viewers)||[]).join('\n'); }).catch(()=>{});
   openModal('settings-modal');
 }
 function saveSettingsForm(){
@@ -2946,6 +3182,11 @@ function saveSettingsForm(){
     agent:document.getElementById('set-agent').value.trim(),
     agentAddr:document.getElementById('set-agent-addr').value.trim(),
   });
+  if (CLOUD_MODE) {
+    const viewers=[...new Set(document.getElementById('set-viewers').value.split(/[\s,，;；]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)&&!x.endsWith('@'+ALLOWED_DOMAIN)))];
+    firebase.firestore().collection('meta').doc('access').set({viewers, updatedBy:(auth.currentUser&&auth.currentUser.email)||'', updatedAt:new Date().toISOString()})
+      .catch(e=>alert('外部唯讀帳號名單儲存失敗：'+(e.code||e.message)));
+  }
   closeModal('settings-modal');
   alert('✅ 設定已儲存');
 }
@@ -3032,29 +3273,21 @@ function genPromissoryNoteDoc(c,s){
     return `<span contenteditable="true">${s}</span>`;
   }
   const bd=rocDate(c.birthday);
+  // 已清償部分本金（逾期本金小於本票金額）時，只就未受清償的金額聲請
+  const faceAmt=Number(c.noteAmount)||Number(c.amount)||0;
+  const reqAmt=(Number(c.amount)>0&&Number(c.amount)<faceAmt)?Number(c.amount):faceAmt;
+  const partial=reqAmt<faceAmt;
   const domicileTxt=c.domicile?c.domicile:eb('',200);
   const residenceTxt=c.sameResidence?'□ 同戶籍地':(c.residence?c.residence:eb('',200));
-  const guarantorRows=(c.guarantors||[]).map((g,i)=>{
-    const gbd=rocDate(g.birthday);
-    const isPerson=g.type!=='法人';
-    return `
-    <tbody style="break-inside:avoid;page-break-inside:avoid;">
-    <tr><td colspan="2" style="padding-top:10px;border-top:1px dashed #ccc;"></td></tr>
-    <tr>
-      <td style="padding:4px 8px 4px 0;vertical-align:top;white-space:nowrap;width:200px;font-weight:bold;">
-        相對人：　${g.name}<br>
-        <span style="font-size:10pt;color:#555;font-weight:normal;">（即債務人）</span>
-      </td>
-      <td style="padding:4px 8px 4px 0;vertical-align:top;line-height:1.9;">
-        身分證明文件：${g.type==='法人'?'☑ 營利事業登記':'☑ 國民身分證'}<br>
-        證號：${g.idno||eb('',80)}<br>
-        ${isPerson?`性別：${eb('',32)}<br>
-        生日：${gbd.y?`${gbd.y}年${gbd.m}月${gbd.d}日`:`${eb('',36)}年${eb('',24)}月${eb('',24)}日`}<br>`:''}
-        ${g.type==='法人'?'公司地址':'戶籍地'}：${g.domicile?g.domicile:eb('',200)}<br>
-        電話：${g.phone?g.phone:eb('',120)}
-      </td>
-    </tr>
-    </tbody>`;
+  // 當事人表：三欄（稱謂｜名稱與法定代理人｜證號、地址、電話），與實際送件的聲請狀格式一致
+  const prow=(role,nameHtml,infoLines)=>`
+    <tr><td class="pr"><b>${role}：</b><br><span class="sub">（即${role==='聲請人'?'債權人':'債務人'}）</span></td><td>${nameHtml}</td><td>${infoLines.filter(Boolean).join('<br>')}</td></tr>`;
+  const guarantorRows=(c.guarantors||[]).map(g=>{
+    const isCo=g.type==='法人';
+    return prow('相對人', isCo?`<b>${g.name}</b><br>法定代理人：${g.comprep||eb('',80)}`:`<b>${g.name}</b>`, [
+      `${isCo?'統一證號':'國民身分證字號'}：${g.idno||eb('',80)}`,
+      `${isCo?'公司地址':'戶籍地'}：${g.domicile||eb('',200)}`,
+      g.phone?`電話：${g.phone}`:'' ]);
   }).join('');
 
   return `<!DOCTYPE html>
@@ -3082,14 +3315,18 @@ body{font-family:'標楷體','DFKai-SB',serif;font-size:13pt;line-height:2;color
 h1{text-align:center;font-size:18pt;font-weight:bold;letter-spacing:6px;margin:0 0 20px;}
 .meta{display:flex;gap:48px;margin-bottom:10px;}
 .party-tbl{width:100%;border-collapse:collapse;margin:8px 0 14px;}
-.party-tbl td{padding:2px 6px;vertical-align:top;}
+.party-tbl{table-layout:fixed;border-top:1px dashed #555;}
+.party-tbl td{border:none;border-bottom:1px dashed #555;padding:6px 6px;vertical-align:top;font-size:12pt;line-height:1.7;}
+.party-tbl td.pr{width:16%;}
+.party-tbl .sub{font-size:9pt;color:#333;}
+.dline{display:flex;justify-content:space-between;}
 .sec-title{font-weight:bold;margin:18px 0 6px;}
 .item{padding-left:2em;text-indent:-2em;margin-bottom:6px;}
 [contenteditable]{outline:none;border-bottom:1px dashed #999;cursor:text;padding:0 2px;}
 [contenteditable]:focus{border-bottom-color:#3182ce;background:#ebf8ff;border-radius:2px;}
 .att-table{width:100%;border-collapse:collapse;font-size:11pt;table-layout:fixed;}
 .att-table th,.att-table td{border:1px solid #000;padding:6px 8px;text-align:center;vertical-align:middle;}
-.att-table th{background:#f0f0f0;font-weight:bold;}
+.att-table th{background:#fff;font-weight:normal;}
 .att-table td[contenteditable],.att-table th[contenteditable]{display:table-cell;white-space:normal;border-bottom:none;}
 .att-table span[contenteditable]{border-bottom:none;display:block;width:100%;min-width:0;white-space:normal;text-align:center;}
 </style>
@@ -3103,106 +3340,68 @@ h1{text-align:center;font-size:18pt;font-weight:bold;letter-spacing:6px;margin:0
   <button onclick="window.close()" style="background:rgba(255,255,255,.15);color:white;border:none;padding:7px 14px;border-radius:6px;cursor:pointer;font-size:13px;">✕ 關閉</button>
 </div>
 <div class="doc">
-  <h1>聲請裁定本票強制執行狀</h1>
+  <h1 style="text-align:left;letter-spacing:2px;">聲請裁定本票強制執行狀</h1>
 
-  <div class="meta">
-    <span>案號：<span contenteditable="true">&emsp;&emsp;</span>年度
-      <span contenteditable="true">&emsp;&emsp;</span>字第
-      <span contenteditable="true">&emsp;&emsp;</span>號</span>
-    <span>承辦股別：<span contenteditable="true">&emsp;</span></span>
-  </div>
-
-  <div style="margin-bottom:12px;">訴訟標的金額或價額：新臺幣 <strong>${fmtMoney(c.noteAmount||c.amount)}</strong> 元</div>
+  <div>案號：<span contenteditable="true">&emsp;&emsp;</span>年度<span contenteditable="true">&emsp;&emsp;</span>字第<span contenteditable="true">&emsp;&emsp;&emsp;</span>號</div>
+  <div>承辦股別：<span contenteditable="true">&emsp;&emsp;</span></div>
+  <div style="margin-bottom:12px;">訴訟標的金額或價額：新臺幣${fmtMoney(reqAmt)}元</div>
 
   <table class="party-tbl">
-    <tbody style="break-inside:avoid;page-break-inside:avoid;">
-    <tr>
-      <td style="width:200px;vertical-align:top;white-space:nowrap;padding:4px 8px 4px 0;font-weight:bold;">
-        聲請人：　${s.creditorName}<br>
-        <span style="font-size:10pt;color:#555;font-weight:normal;">（即債權人）</span>
-      </td>
-      <td style="vertical-align:top;padding:4px 8px 4px 0;line-height:1.9;">
-        身分證明文件：☑ 營利事業登記<br>
-        證號：${s.creditorId||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        法定代理人：${s.legalRep||'&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        地址：${s.address||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        電話：${s.phone||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        送達代收人：${s.agent||'&nbsp;&nbsp;&nbsp;&nbsp;'}<br>
-        送達處所：${s.agentAddr||'&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'}
-      </td>
-    </tr>
-    </tbody>
-    <tbody style="break-inside:avoid;page-break-inside:avoid;">
-    <tr><td colspan="2" style="padding-top:10px;border-top:1px dashed #ccc;"></td></tr>
-    <tr>
-      <td style="width:200px;vertical-align:top;white-space:nowrap;padding:4px 8px 4px 0;font-weight:bold;">
-        相對人：　${c.name}<br>
-        <span style="font-size:10pt;color:#555;font-weight:normal;">（即債務人）</span>
-      </td>
-      <td style="vertical-align:top;padding:4px 8px 4px 0;line-height:1.9;">
-        身分證明文件：${idType}<br>
-        證號：${c.idno||eb('',80)}<br>
-        ${c.borrowerType!=='法人'?`性別：${eb('',32)}<br>
-        生日：${bd.y?`${bd.y}年${bd.m}月${bd.d}日`:`${eb('',36)}年${eb('',24)}月${eb('',24)}日`}<br>`:`法定代理人：${c.comprep||eb('',80)}<br>`}
-        ${c.borrowerType==='法人'?'公司地址':'戶籍地'}：${domicileTxt}<br>
-        ${c.borrowerType!=='法人'?`現住地：${residenceTxt}<br>`:''}
-        電話：${c.bphone||eb('',120)}
-      </td>
-    </tr>
-    </tbody>
+    <colgroup><col style="width:16%"><col style="width:34%"><col></colgroup>
+    ${prow('聲請人', `<b>${s.creditorName||eb('',150)}</b><br>法定代理人：${s.legalRep||eb('',80)}`, [
+      `統一證號：${s.creditorId||eb('',80)}`,
+      `地址：${s.address||eb('',200)}`,
+      `電話：${s.phone||eb('',120)}`,
+      s.agent?`送達代收人：${s.agent}${s.agentAddr?'（'+s.agentAddr+'）':''}`:'' ])}
+    ${prow('相對人', c.borrowerType==='法人'?`<b>${c.name}</b><br>法定代理人：${c.comprep||eb('',80)}`:`<b>${c.name}</b>`, [
+      `${c.borrowerType==='法人'?'統一證號':'國民身分證字號'}：${c.idno||eb('',80)}`,
+      `${c.borrowerType==='法人'?'公司地址':'戶籍地'}：${domicileTxt}`,
+      c.borrowerType!=='法人'&&!c.sameResidence&&c.residence?`現住地：${c.residence}`:'',
+      c.bphone?`電話：${c.bphone}`:'' ])}
     ${guarantorRows}
   </table>
 
-  <div style="text-align:center;font-weight:bold;margin:16px 0 10px;font-size:14pt;">為聲請裁定本票強制執行事：</div>
-
-  <div class="sec-title">聲請事項</div>
-  <div class="item">一、裁定相對人簽發如附表所載本票金額新臺幣 <strong>${fmtMoney(c.noteAmount||c.amount)}</strong> 元整，及自提示日<span contenteditable="true">&emsp;&emsp;</span>年<span contenteditable="true">&emsp;</span>月<span contenteditable="true">&emsp;</span>日起至清償日止按週年利率百分之<span contenteditable="true">十六</span>計算之利息，准予強制執行。</div>
+  <div style="margin-top:28px;">為聲請裁定本票強制執行事：</div>
+  <div class="sec-title" style="margin-top:4px;">聲請事項</div>
+  <div class="item">一、相對人於民國<span contenteditable="true">&emsp;&emsp;</span>年<span contenteditable="true">&emsp;</span>月<span contenteditable="true">&emsp;</span>日共同簽發如附表所載之本票，${partial?'其中':''}新臺幣${fmtMoney(reqAmt)}元，及自民國<span contenteditable="true">&emsp;&emsp;</span>年<span contenteditable="true">&emsp;</span>月<span contenteditable="true">&emsp;</span>日起至清償日止，按週年利率百分之十六計算之利息，准予強制執行。</div>
   <div class="item">二、聲請程序費用由相對人負擔。</div>
 
   <div class="sec-title">事實及理由</div>
-  <div style="text-indent:2em;">聲請人持有相對人簽發如附表所載本票<span contenteditable="true">&emsp;</span>張，均已屆期，經提示未獲付款。聲請人雖屢為催討，仍未蒙置理。為此依據票據法第123條、非訟事件法第194條規定，聲請裁定准予強制執行，以保權益。</div>
+  <div style="text-indent:2em;text-align:justify;">聲請人執有相對人共同簽發如附表所載之本票壹張，票面金額新臺幣${fmtMoney(faceAmt)}元，未載到期日，依票據法第120條第2項規定視為見票即付，並免除作成拒絕證書。聲請人已於民國<span contenteditable="true">&emsp;&emsp;</span>年<span contenteditable="true">&emsp;</span>月<span contenteditable="true">&emsp;</span>日提示，未獲付款。依該本票約定，利息自到期日起按週年利率百分之十六計算，而見票即付之本票以提示日為到期日。${partial?`相對人雖曾清償部分款項，惟迄今尚欠新臺幣${fmtMoney(reqAmt)}元未為清償，`:'相對人迄今未為清償，'}聲請人屢經催討，均未獲置理。為此，聲請人${partial?`僅就上開未受清償之新臺幣${fmtMoney(reqAmt)}元及其利息部分，`:''}依票據法第123條、非訟事件法第194條規定，聲請裁定准予強制執行，以保權益。</div>
 
-  <div style="margin-top:14px;">證物名稱及件數：本票正本<span contenteditable="true">&emsp;</span>張。</div>
+  <div style="margin-top:24px;">證物名稱及件數：</div>
+  <div>一、本票正本一份及影本${1+(c.guarantors||[]).filter(g=>g.name).length}份。</div>
 
-  <div style="text-align:center;margin-top:28px;font-size:14pt;">此　　致</div>
-  <div style="text-align:center;font-size:14pt;">${(c.court||'○○○○地方法院').replace(/地方法院民事庭$|地方法院$/,'')}地方法院民事庭　公鑒</div>
+  <div style="margin-top:24px;">此　致</div>
+  <div><span contenteditable="true">臺灣嘉義地方法院嘉義簡易庭</span>　公鑒</div>
+  <div class="dline"><span>中</span><span>華</span><span>民</span><span>國</span><span>${roc.y}</span><span>年</span><span contenteditable="true">${roc.m}</span><span>月</span><span contenteditable="true">${roc.day}</span><span>日</span></div>
 
-  <div style="text-align:right;margin-top:20px;">中華民國　${roc.y}　年　${roc.m}　月　${roc.day}　日</div>
-
-  <div style="margin-top:28px;text-align:right;line-height:2.6;">
+  <div style="margin-top:20px;margin-left:44mm;line-height:1.8;">
     <div>具狀人　${s.creditorName}</div>
-    <div>撰狀人　${s.creditorName}</div>
+    <div style="margin-left:20mm;">法定代理人 ${s.legalRep||'&emsp;&emsp;&emsp;'}</div>
+    <div style="margin-top:10px;">撰狀人　${s.creditorName}</div>
+    <div style="margin-left:20mm;">法定代理人 ${s.legalRep||'&emsp;&emsp;&emsp;'}</div>
   </div>
 
-  <hr style="margin:36px 0 16px;border:none;border-top:1.5px solid #000;">
-  <div style="text-align:center;font-weight:bold;font-size:14pt;margin-bottom:10px;">附　　表</div>
+  <div style="margin-top:36px;">附表：</div>
   <table class="att-table">
     <colgroup>
-      <col style="width:44px;"><col style="width:180px;"><col style="width:80px;"><col style="width:80px;"><col style="width:110px;"><col style="width:80px;"><col>
+      <col style="width:5%;"><col style="width:18%;"><col style="width:13%;"><col style="width:13%;"><col style="width:19%;"><col style="width:20%;"><col style="width:12%;">
     </colgroup>
     <thead>
-      <tr>
-        <th>編號</th><th>發票人</th><th>發票日</th><th>到期日</th><th>票面金額（元）</th><th>提示日</th><th>備註</th>
-      </tr>
+      <tr><th>編號</th><th>發票日</th><th>票面金額<br>(新台幣)</th><th>請求金額<br>(新台幣)</th><th>提示日</th><th>利息起算日</th><th>請求年利率</th></tr>
     </thead>
     <tbody>
-      ${[1,2,3].map((n,i)=>`<tr style="height:40px;">
-        <td>${n}</td>
-        <td><span contenteditable="true">${i===0?c.name:' '}</span></td>
-        <td><span contenteditable="true">${i===0?' ':' '}</span></td>
+      <tr style="height:40px;">
+        <td>1</td>
         <td><span contenteditable="true"> </span></td>
-        <td style="text-align:right;"><span contenteditable="true">${i===0?fmtMoney(c.noteAmount||c.amount):' '}</span></td>
+        <td><span contenteditable="true">${fmtMoney(faceAmt)}元</span></td>
+        <td><span contenteditable="true">${fmtMoney(reqAmt)}元</span></td>
         <td><span contenteditable="true"> </span></td>
         <td><span contenteditable="true"> </span></td>
-      </tr>`).join('')}
-    </tbody>
-    <tfoot>
-      <tr>
-        <td colspan="4" style="text-align:right;font-weight:bold;border-right:none;">合計</td>
-        <td style="text-align:right;font-weight:bold;"><span contenteditable="true">${fmtMoney(c.noteAmount||c.amount)}</span></td>
-        <td colspan="2"></td>
+        <td><span contenteditable="true">16%</span></td>
       </tr>
-    </tfoot>
+    </tbody>
   </table>
 </div>
 <script>
@@ -3989,10 +4188,12 @@ function buildCsvContent() {
     const cRemain=Math.max(0,Number(c.amount||0)-cRecovered);
     return [c.id,c.date,c.borrowerType||'自然人',c.name,c.idno||'',c.amount,c.interest||0,calcDays(c.date),cRecovered,cRemain,c.stage,c.lawyer||'',c.court||'',c.casenumber||'',gList,totalOut,totalIn,net,certCnt,c.gdlink||'',c.notes||''];
   });
-  const feeHeaders=['類型','日期','案件編號','借款人','費用類別','說明','代墊金額','收款金額','付款方式','憑證'];
+  const feeHeaders=['類型','日期','案件編號','借款人','費用類別','說明','代墊金額','收款金額','付款方式','憑證','繳費通知日','通知金額','實際支付日','支付金額','匯費','由誰支付','收據日期','記帳進度','附件連結'];
   const feeRows=fees.map(f=>{
     const c=cases.find(c=>c.id===f.caseId);
-    return [f.isPayment?'收款沖銷':'代墊費用',f.date,f.caseId,c?c.name:'',f.type,f.desc,f.isPayment?'':f.amount,f.isPayment?f.amount:'',f.pay,f.receipt||''];
+    if(f.isPayment) return ['收款沖銷',f.date,f.caseId,c?c.name:'',f.type,f.desc,'',f.amount,f.pay,f.receipt||'','','','','','','','','',''];
+    const v=feeView(f);
+    return ['代墊費用',f.date,f.caseId,c?c.name:'',f.type,f.desc,f.amount,'',f.pay,f.receipt||'',v.noticeDate,v.noticeAmount||'',v.paidDate,v.paid?v.paidAmount:'',v.paid?v.remitFee:'',v.payer,v.receiptDate,v.statusText,[...v.files.notice,...v.files.paid,...v.files.receipt].map(x=>x.url).join(' ')];
   });
   const revHeaders=['案件編號','借款人','年度','綜所稅申報完成日','角色','姓名/公司','證號','調閱日期','財產清冊結果','所得清冊結果','有無可執行資產','整體處置','再執行費用','備註'];
   const revRows=[];
@@ -4099,6 +4300,7 @@ async function uploadBackupToDrive() {
 
 // 資料有變更時自動備份（只在已取得 Drive 授權時執行）
 async function autoExportToDrive() {
+  if (READ_ONLY) return;
   if (DEMO_MODE) return;
   if (!window._driveToken || window._exportInProgress) { renderBackupStatus(); return; }
   let last = {};
@@ -4156,6 +4358,7 @@ async function driveGet(url){
   return r;
 }
 async function checkRoutineUpdates(){
+  if (READ_ONLY) return;
   const el=document.getElementById('routine-banner'); if(!el||DEMO_MODE) return;
   const show=html=>{ el.innerHTML=html; el.style.display='flex'; };
   if(!window._driveToken){ show('📥 每日排程整理的法院文件更新，需要 Google Drive 授權才能檢查 <button onclick="authorizeRoutineCheck()">授權並檢查</button>'); return; }
@@ -4229,6 +4432,21 @@ function signIn() {
   });
 }
 function signOut(){auth.signOut();}
+// 外部合作夥伴：不限網域、不要求 Drive 權限；能否進入由共用資料庫的 meta/access 名單決定
+function signInExternal(){
+  document.getElementById('login-err').style.display='none';
+  document.getElementById('login-loading').style.display='block';
+  const p=new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'});
+  auth.signInWithPopup(p).catch(err=>{
+    document.getElementById('login-loading').style.display='none';
+    if(err.code!=='auth/popup-closed-by-user'){ const e=document.getElementById('login-err'); e.style.display='block'; e.textContent='登入失敗：'+err.message; }
+  });
+}
+function denyLogin(email){
+  const e=document.getElementById('login-err'); e.style.display='block';
+  e.textContent=`⚠️ ${email} 沒有登入權限。同事請改用 @bznk.com 帳號；合作夥伴請聯絡管理員開通。`;
+  auth.signOut();
+}
 
 if (DEMO_MODE) {
   document.getElementById('auth-wall').classList.add('hidden');
@@ -4236,7 +4454,26 @@ if (DEMO_MODE) {
   renderDataMode(); seedDemoData(); refresh();
 } else auth.onAuthStateChanged(user=>{
   const wall=document.getElementById('auth-wall'), chip=document.getElementById('user-chip');
-  if(user&&user.email.endsWith('@'+ALLOWED_DOMAIN)){
+  if(user&&!user.email.endsWith('@'+ALLOWED_DOMAIN)){
+    // 非公司帳號：查共用資料庫的外部唯讀名單，在名單上才以唯讀身分進入
+    firebase.firestore().collection('meta').doc('access').get().then(d=>{
+      const v=(d.exists&&d.data().viewers)||[];
+      if(!v.includes(String(user.email).toLowerCase())) return denyLogin(user.email);
+      READ_ONLY=true; document.body.classList.add('ro');
+      if(!CLOUD_MODE){ alert('外部帳號只能使用共用資料庫，將切換回共用資料庫。'); location.href=location.pathname+'?cloud=1'; return; }
+      enterApp(user);
+    }).catch(()=>denyLogin(user.email));
+    return;
+  }
+  if(user) enterApp(user);
+  else {
+    wall.classList.remove('hidden'); chip.style.display='none';
+    document.getElementById('login-loading').style.display='none';
+  }
+});
+function enterApp(user){
+  const wall=document.getElementById('auth-wall'), chip=document.getElementById('user-chip');
+  {
     wall.classList.add('hidden'); chip.style.display='flex';
     document.getElementById('user-name').textContent=user.displayName||user.email;
     document.getElementById('user-photo').src=user.photoURL||'';
@@ -4247,7 +4484,7 @@ if (DEMO_MODE) {
       const ov=document.getElementById('cloud-loading'); if(ov) ov.style.display='flex';
       startCloudSync().then(async ()=>{
         if(ov) ov.style.display='none';
-        await maybeMigrateLocalToCloud();
+        if (!READ_ONLY) await maybeMigrateLocalToCloud();
         refresh();
         setTimeout(autoExportToDrive, 2000); setTimeout(checkRoutineUpdates, 2500);
       }).catch(e=>{
@@ -4259,11 +4496,8 @@ if (DEMO_MODE) {
     seedData(); refresh();
     // 登入後靜默檢查是否需要同步報表到 GD
     setTimeout(autoExportToDrive, 2000); setTimeout(checkRoutineUpdates, 2500);
-  } else {
-    wall.classList.remove('hidden'); chip.style.display='none';
-    document.getElementById('login-loading').style.display='none';
   }
-});
+}
 </script>
 </body>
 </html>
