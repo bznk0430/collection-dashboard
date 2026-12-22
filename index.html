@@ -213,6 +213,10 @@
   #auth-wall.hidden { display: none; }
   .login-ext { margin-top:14px; font-size:13px; color:#4a5568; }
   .login-ext a { color:#2b6cb0; cursor:pointer; text-decoration:underline; }
+  .login-ext { font-size:12px; color:#718096; line-height:1.6; }
+  .login-btn-ext { margin-top:10px; }
+  body.partner-login #login-staff { display:none; }
+  body.partner-login .login-btn-ext { margin-top:0; }
   .ro-banner { display:none; background:#fefcbf; border:1px solid #f6e05e; color:#744210; border-radius:10px; padding:8px 14px; margin-bottom:16px; font-size:13px; }
   body.ro .ro-banner { display:block; }
   /* 唯讀帳號：隱藏所有新增、修改、刪除、匯入、備份、設定按鈕（產出公文、匯出 Excel 仍可用） */
@@ -276,14 +280,18 @@
   <div class="login-card">
     <div class="login-logo">📋</div>
     <div class="login-title">逾期催收案件管理系統</div>
-    <div class="login-sub">請使用公司 Google 帳號（@bznk.com）登入</div>
-    <button class="login-btn" onclick="signIn()">
+    <div class="login-sub" id="login-sub">請選擇您的身分登入</div>
+    <button class="login-btn" id="login-staff" onclick="signIn()">
       <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
-      以 Google 帳號登入
+      公司同事登入（@bznk.com）
+    </button>
+    <button class="login-btn login-btn-ext" id="login-partner" onclick="signInExternal()">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
+      合作夥伴登入（唯讀）
     </button>
     <div class="login-err" id="login-err">⚠️ 僅限公司信箱（@bznk.com）登入，請改用公司帳號。</div>
     <div class="login-loading" id="login-loading">驗證中，請稍候…</div>
-    <div class="login-ext">合作夥伴（非 @bznk.com）請由 <a onclick="signInExternal()">外部帳號登入</a></div>
+    <div class="login-ext" id="login-ext-note">合作夥伴請按第二個按鈕；若看到「這個應用程式未經 Google 驗證」，代表按到公司同事的按鈕，請按「返回安全頁面」後改按合作夥伴登入。</div>
   </div>
 </div>
 
@@ -4433,6 +4441,12 @@ function signIn() {
 }
 function signOut(){auth.signOut();}
 // 外部合作夥伴：不限網域、不要求 Drive 權限；能否進入由共用資料庫的 meta/access 名單決定
+// 給合作夥伴的連結加 ?partner=1，登入頁只顯示合作夥伴按鈕
+if (new URLSearchParams(location.search).get('partner')==='1') {
+  document.body.classList.add('partner-login');
+  document.getElementById('login-sub').textContent='合作夥伴登入（唯讀）';
+  document.getElementById('login-ext-note').textContent='請用已開通的 Google 帳號登入。公司同事請用一般網址登入。';
+}
 function signInExternal(){
   document.getElementById('login-err').style.display='none';
   document.getElementById('login-loading').style.display='block';
