@@ -4459,7 +4459,7 @@ function signInExternal(){
 }
 function denyLogin(email, reason){
   const e=document.getElementById('login-err'); e.style.display='block';
-  const why = reason==='rules' ? '原因：資料庫規則還沒開放外部帳號讀取（請管理員到 Firebase 發布 Firestore 規則）。'
+  const why = reason==='rules' ? '原因：資料庫拒絕讀取。請管理員確認：① Firestore 規則已發布為開放外部唯讀的版本；② 「系統設定」的外部帳號名單有這個 email，且與登入的 Google 帳號完全相同。'
     : reason==='nolist' ? '原因：外部帳號名單還沒建立或沒有存成功（請管理員到「系統設定」重新儲存名單）。'
     : reason==='notlisted' ? '原因：此 email 不在外部帳號名單內（請管理員確認名單上的 email 與登入的 Google 帳號完全相同）。'
     : reason ? `原因：${reason}` : '';
