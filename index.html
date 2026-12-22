@@ -2547,7 +2547,38 @@ async function feeDocFolderId(){
   if(!r.ok) throw new Error('建立資料夾失敗 '+r.status);
   const id=(await r.json()).id;
   const cur=loadSettings(); cur.feeDocFolder=id; saveSettingsFn(cur);
+  try{ const d=await firebase.firestore().collection('meta').doc('access').get(); await syncFeeDocSharing((d.exists&&d.data().viewers)||[],false); }catch(e){ console.warn('[feeDocs] 分享給外部帳號失敗',e); }
   return id;
+}
+
+// 外部唯讀帳號要看得到費用附件：把「催收費用憑證」資料夾以「檢視者」分享給名單上的 email，
+// 從名單移除的帳號一併取消分享。只動本系統加上的分享（記在共用設定 feeDocShared），不碰手動加的權限。
+async function syncFeeDocSharing(viewers, interactive){
+  if(DEMO_MODE||READ_ONLY) return;
+  const s=loadSettings(), folder=s.feeDocFolder;
+  if(!folder) return;   // 還沒上傳過附件；第一次建資料夾時會自動分享
+  const shared=s.feeDocShared||{};   // email → permissionId
+  const want=new Set(viewers.map(v=>String(v).toLowerCase()));
+  const toAdd=[...want].filter(e=>!shared[e]), toDel=Object.keys(shared).filter(e=>!want.has(e));
+  if(!toAdd.length&&!toDel.length) return;
+  if(!window._driveToken){
+    if(!interactive) return;
+    if(!confirm('外部帳號名單有變動，要同步分享「催收費用憑證」資料夾，需要 Google 雲端硬碟授權。現在授權？')) return;
+    try{ await ensureDriveToken(); }catch(e){ return; }
+  }
+  const api=`https://www.googleapis.com/drive/v3/files/${folder}/permissions`;
+  const hdr={Authorization:'Bearer '+window._driveToken,'Content-Type':'application/json'};
+  const fails=[];
+  for(const e of toAdd){
+    const r=await fetch(`${api}?supportsAllDrives=true&sendNotificationEmail=false&fields=id`,{method:'POST',headers:hdr,body:JSON.stringify({type:'user',role:'reader',emailAddress:e})});
+    if(r.ok) shared[e]=(await r.json()).id; else fails.push(`${e}（${r.status}）`);
+  }
+  for(const e of toDel){
+    const r=await fetch(`${api}/${shared[e]}?supportsAllDrives=true`,{method:'DELETE',headers:hdr});
+    if(r.ok||r.status===404) delete shared[e]; else fails.push(`取消 ${e}（${r.status}）`);
+  }
+  const cur=loadSettings(); cur.feeDocShared=shared; saveSettingsFn(cur);
+  if(fails.length&&interactive) alert('「催收費用憑證」資料夾分享失敗：\n'+fails.join('\n')+'\n\n若顯示 403，可能是公司 Google Workspace 不允許分享給外部帳號，請管理員調整，或在雲端硬碟手動分享。');
 }
 async function uploadFeeFile(file, name){
   const folder=await feeDocFolderId();
@@ -3182,6 +3213,7 @@ function openSettings(){
 }
 function saveSettingsForm(){
   saveSettingsFn({
+    ...loadSettings(),   // 保留排程已匯入清單、附件資料夾等其他設定，只更新表單欄位
     creditorName:document.getElementById('set-name').value.trim(),
     creditorId:document.getElementById('set-cid').value.trim(),
     legalRep:document.getElementById('set-rep').value.trim(),
@@ -3193,7 +3225,7 @@ function saveSettingsForm(){
   if (CLOUD_MODE) {
     const viewers=[...new Set(document.getElementById('set-viewers').value.split(/[\s,，;；]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)&&!x.endsWith('@'+ALLOWED_DOMAIN)))];
     firebase.firestore().collection('meta').doc('access').set({viewers, updatedBy:(auth.currentUser&&auth.currentUser.email)||'', updatedAt:new Date().toISOString()})
-      .then(()=>{ if(viewers.length) console.log('[access] 外部帳號名單已儲存：'+viewers.join(', ')); })
+      .then(()=>{ if(viewers.length) console.log('[access] 外部帳號名單已儲存：'+viewers.join(', ')); return syncFeeDocSharing(viewers,true); })
       .catch(e=>alert('外部唯讀帳號名單儲存失敗：'+(e.code||e.message)+(e.code==='permission-denied'?'\n請確認 Firestore 規則已發布。':'')));
   }
   closeModal('settings-modal');
@@ -4459,7 +4491,7 @@ function signInExternal(){
 }
 function denyLogin(email, reason){
   const e=document.getElementById('login-err'); e.style.display='block';
-  const why = reason==='rules' ? '原因：資料庫規則還沒開放外部帳號讀取（請管理員到 Firebase 發布 Firestore 規則）。'
+  const why = reason==='rules' ? '原因：資料庫拒絕讀取。請管理員確認：① Firestore 規則已發布為開放外部唯讀的版本；② 「系統設定」的外部帳號名單有這個 email，且與登入的 Google 帳號完全相同。'
     : reason==='nolist' ? '原因：外部帳號名單還沒建立或沒有存成功（請管理員到「系統設定」重新儲存名單）。'
     : reason==='notlisted' ? '原因：此 email 不在外部帳號名單內（請管理員確認名單上的 email 與登入的 Google 帳號完全相同）。'
     : reason ? `原因：${reason}` : '';
