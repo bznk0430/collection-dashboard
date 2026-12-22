@@ -3177,7 +3177,7 @@ function openSettings(){
   document.getElementById('set-agent-addr').value=s.agentAddr||'';
   const va=document.getElementById('set-viewers'); va.value=''; va.disabled=!CLOUD_MODE;
   if(CLOUD_MODE) firebase.firestore().collection('meta').doc('access').get()
-    .then(d=>{ va.value=((d.exists&&d.data().viewers)||[]).join('\n'); }).catch(()=>{});
+    .then(d=>{ va.value=((d.exists&&d.data().viewers)||[]).join('\n'); }).catch(e=>{ va.placeholder='讀取外部帳號名單失敗：'+(e.code||e.message); });
   openModal('settings-modal');
 }
 function saveSettingsForm(){
@@ -3193,7 +3193,8 @@ function saveSettingsForm(){
   if (CLOUD_MODE) {
     const viewers=[...new Set(document.getElementById('set-viewers').value.split(/[\s,，;；]+/).map(x=>x.trim().toLowerCase()).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)&&!x.endsWith('@'+ALLOWED_DOMAIN)))];
     firebase.firestore().collection('meta').doc('access').set({viewers, updatedBy:(auth.currentUser&&auth.currentUser.email)||'', updatedAt:new Date().toISOString()})
-      .catch(e=>alert('外部唯讀帳號名單儲存失敗：'+(e.code||e.message)));
+      .then(()=>{ if(viewers.length) console.log('[access] 外部帳號名單已儲存：'+viewers.join(', ')); })
+      .catch(e=>alert('外部唯讀帳號名單儲存失敗：'+(e.code||e.message)+(e.code==='permission-denied'?'\n請確認 Firestore 規則已發布。':'')));
   }
   closeModal('settings-modal');
   alert('✅ 設定已儲存');
@@ -4456,9 +4457,13 @@ function signInExternal(){
     if(err.code!=='auth/popup-closed-by-user'){ const e=document.getElementById('login-err'); e.style.display='block'; e.textContent='登入失敗：'+err.message; }
   });
 }
-function denyLogin(email){
+function denyLogin(email, reason){
   const e=document.getElementById('login-err'); e.style.display='block';
-  e.textContent=`⚠️ ${email} 沒有登入權限。同事請改用 @bznk.com 帳號；合作夥伴請聯絡管理員開通。`;
+  const why = reason==='rules' ? '原因：資料庫規則還沒開放外部帳號讀取（請管理員到 Firebase 發布 Firestore 規則）。'
+    : reason==='nolist' ? '原因：外部帳號名單還沒建立或沒有存成功（請管理員到「系統設定」重新儲存名單）。'
+    : reason==='notlisted' ? '原因：此 email 不在外部帳號名單內（請管理員確認名單上的 email 與登入的 Google 帳號完全相同）。'
+    : reason ? `原因：${reason}` : '';
+  e.textContent=`⚠️ ${email} 沒有登入權限。同事請改用 @bznk.com 帳號；合作夥伴請聯絡管理員開通。${why}`;
   auth.signOut();
 }
 
@@ -4471,12 +4476,13 @@ if (DEMO_MODE) {
   if(user&&!user.email.endsWith('@'+ALLOWED_DOMAIN)){
     // 非公司帳號：查共用資料庫的外部唯讀名單，在名單上才以唯讀身分進入
     firebase.firestore().collection('meta').doc('access').get().then(d=>{
-      const v=(d.exists&&d.data().viewers)||[];
-      if(!v.includes(String(user.email).toLowerCase())) return denyLogin(user.email);
+      if(!d.exists) return denyLogin(user.email,'nolist');
+      const v=d.data().viewers||[];
+      if(!v.includes(String(user.email).toLowerCase())) return denyLogin(user.email,'notlisted');
       READ_ONLY=true; document.body.classList.add('ro');
       if(!CLOUD_MODE){ alert('外部帳號只能使用共用資料庫，將切換回共用資料庫。'); location.href=location.pathname+'?cloud=1'; return; }
       enterApp(user);
-    }).catch(()=>denyLogin(user.email));
+    }).catch(err=>denyLogin(user.email, err&&err.code==='permission-denied'?'rules':(err&&(err.code||err.message))));
     return;
   }
   if(user) enterApp(user);
